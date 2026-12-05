@@ -9,7 +9,7 @@ const headers = t => {
   else if (!KEYV.startsWith("sb_")) h.Authorization = `Bearer ${KEYV}`;
   return h;
 };
-const base = (C.supabaseUrl || "").replace(/\/$/, "");
+const base = (C.supabaseUrl || "").trim().replace(/\/+$/, "").replace(/\/(rest|auth)\/v1$/i, "");
 const KEY = "fidelio_session";
 const listeners = [];
 let session = load();

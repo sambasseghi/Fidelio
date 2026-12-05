@@ -102,7 +102,7 @@ export function buildNames(films) {
 }
 
 async function supabase(table, rows, prefer, onConflict) {
-  const url = `${SUPABASE_URL.replace(/\/$/, "")}/rest/v1/${table}${onConflict ? `?on_conflict=${onConflict}` : ""}`;
+  const url = `${SUPABASE_URL.trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "")}/rest/v1/${table}${onConflict ? `?on_conflict=${onConflict}` : ""}`;
   for (let i = 0; i < rows.length; i += 500) {
     const res = await fetch(url, {
       method: "POST",
