@@ -4,5 +4,5 @@
 // Use the Publishable key, which starts with sb_publishable_. Never put the secret key here.
 window.FIDELIO_CONFIG = {
   supabaseUrl: "https://rkarfjeojpdxkryzzarg.supabase.co",
-  supabasePublishableKey: "YOUR-PUBLISHABLE-KEY",
+  supabasePublishableKey: "sb_publishable_wR0Jdtg1qdBiYoOPrt-L4g_Tv8Z-L_j",
 };
