@@ -1,0 +1,143 @@
+import { configured, rpc, auth } from "./client.js";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const date = d => d ? new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "";
+const toast = t => { const el = $("toast"); el.textContent = t; el.classList.remove("hide"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add("hide"), 3200); };
+const REASONS = { username: "Offensive username", cheating: "Cheating or fake scores", other: "Something else" };
+const act = async (fn, args, msg, then) => { try { await rpc(fn, args); if (msg) toast(msg); if (then) await then(); } catch (e) { toast(e.message); } };
+
+async function boot() {
+  ["login", "denied", "app"].forEach(id => $(id).classList.add("hide"));
+  if (!configured) { $("denied").classList.remove("hide"); $("denied").querySelector("p").textContent = "Add your Supabase details to config.js first."; return; }
+  if (!auth.signedIn) { $("login").classList.remove("hide"); $("out").classList.add("hide"); return; }
+  $("out").classList.remove("hide");
+  let me = null;
+  try { me = await rpc("my_profile"); } catch (e) {}
+  if (!me || !me.is_admin) { $("denied").classList.remove("hide"); return; }
+  $("app").classList.remove("hide");
+  loadStats();
+}
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  try { await auth.signIn($("em").value.trim(), $("pw").value); boot(); } catch (err) { $("lerr").textContent = err.message; }
+};
+$("out").onclick = async () => { await auth.signOut(); boot(); };
+
+/* tabs */
+const loaders = { overview: loadStats, reports: loadReports };
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("hide", s.id !== "t-" + b.dataset.t));
+  if (loaders[b.dataset.t]) loaders[b.dataset.t]();
+});
+
+/* overview */
+async function loadStats() {
+  try {
+    const s = await rpc("admin_stats");
+    const items = [["players", "Players"], ["new_players_7d", "New players this week"], ["games_today", "Games today"], ["games_7d", "Games this week"], ["open_reports", "Open reports"], ["banned", "Suspended accounts"], ["films", "Films"], ["film_names", "Film names and aliases"]];
+    $("stats").innerHTML = items.map(([k, l]) => `<div class="stat"><b>${Number(s[k]).toLocaleString()}</b><span>${l}</span></div>`).join("");
+  } catch (e) { $("stats").innerHTML = `<p class="mute">${esc(e.message)}</p>`; }
+}
+
+/* reports */
+$("rstatus").onchange = loadReports;
+async function loadReports() {
+  const el = $("reports");
+  try {
+    const list = await rpc("admin_reports", { p_status: $("rstatus").value || null });
+    el.innerHTML = list.length ? list.map(r => `<div class="card" data-id="${r.id}" data-user="${esc(r.reported)}">
+      <div class="row" style="justify-content:space-between"><b>${esc(r.reported)} ${r.reported_banned ? `<span class="pill red">Suspended</span>` : ""}</b><span class="mute">${date(r.created_at)}</span></div>
+      <p style="margin:6px 0">${esc(REASONS[r.reason] || r.reason)}${r.details ? `: <span class="mute">${esc(r.details)}</span>` : ""}</p>
+      <p class="mute" style="margin:0 0 10px;font-size:13px">Reported by ${esc(r.reporter || "a deleted account")} · ${r.reports_against} report${r.reports_against == 1 ? "" : "s"} against this player in total · ${esc(r.status)}</p>
+      <div class="row">${playerActions(r.reported, r.reported_banned)}${r.status === "open" ? `<button class="btn sm" data-resolve>Mark resolved</button><button class="btn sm" data-dismiss>Dismiss</button>` : `<button class="btn sm" data-reopen>Reopen</button>`}</div><div class="slot"></div></div>`).join("")
+      : `<p class="mute">No reports here.</p>`;
+  } catch (e) { el.innerHTML = `<p class="mute">${esc(e.message)}</p>`; }
+}
+$("reports").addEventListener("click", e => {
+  const c = e.target.closest("[data-id]"); if (!c) return;
+  const id = +c.dataset.id;
+  if (e.target.closest("[data-resolve]")) act("admin_set_report", { p_id: id, p_status: "resolved" }, "Report resolved", loadReports);
+  else if (e.target.closest("[data-dismiss]")) act("admin_set_report", { p_id: id, p_status: "dismissed" }, "Report dismissed", loadReports);
+  else if (e.target.closest("[data-reopen]")) act("admin_set_report", { p_id: id, p_status: "open" }, "Report reopened", loadReports);
+  else handlePlayerAction(e, c, loadReports);
+});
+
+/* players */
+const playerActions = (u, banned) => `<button class="btn sm ${banned ? "" : "danger"}" data-ban="${banned ? 0 : 1}">${banned ? "Unsuspend" : "Suspend"}</button><button class="btn sm" data-rename>Rename</button><button class="btn sm" data-scores>Delete scores</button>`;
+function handlePlayerAction(e, card, reload) {
+  const u = card.dataset.user, slot = card.querySelector(".slot");
+  const b = e.target.closest("[data-ban]");
+  if (b) { act("admin_set_ban", { p_username: u, p_banned: b.dataset.ban === "1" }, b.dataset.ban === "1" ? `${u} is suspended` : `${u} is unsuspended`, reload); return; }
+  if (e.target.closest("[data-rename]")) {
+    slot.innerHTML = `<form class="confirm row" data-renameform><input placeholder="New username" aria-label="New username" required><button class="btn sm primary">Save</button><button type="button" class="btn sm" data-cancel>Cancel</button></form>`;
+    slot.querySelector("input").focus();
+    slot.querySelector("form").onsubmit = ev => { ev.preventDefault(); act("admin_rename", { p_username: u, p_new: slot.querySelector("input").value.trim() }, "Username changed", reload); };
+    return;
+  }
+  if (e.target.closest("[data-scores]")) {
+    slot.innerHTML = `<div class="confirm row"><span>Delete ${esc(u)}'s best score for</span><select aria-label="Round length"><option value="">every round length</option><option>1</option><option>5</option><option>10</option><option>15</option><option>20</option></select><button class="btn sm danger" data-doscores>Delete</button><button class="btn sm" data-cancel>Cancel</button></div>`;
+    return;
+  }
+  if (e.target.closest("[data-doscores]")) { const v = slot.querySelector("select").value; act("admin_delete_scores", { p_username: u, p_mode: v ? +v : null }, "Scores deleted", reload); return; }
+  if (e.target.closest("[data-cancel]")) slot.innerHTML = "";
+}
+let lastQ = "";
+$("pform").onsubmit = e => { e.preventDefault(); lastQ = $("pq").value.trim(); loadPlayers(); };
+async function loadPlayers() {
+  const el = $("players");
+  if (!lastQ) { el.innerHTML = ""; return; }
+  try {
+    const list = await rpc("admin_find_players", { p_query: lastQ });
+    el.innerHTML = list.length ? list.map(p => `<div class="card" data-user="${esc(p.username)}">
+      <div class="row" style="justify-content:space-between"><b>${esc(p.username)} ${p.is_admin ? `<span class="pill ok">Admin</span>` : ""} ${p.banned ? `<span class="pill red">Suspended</span>` : ""}</b><span class="mute">Joined ${date(p.created_at)}</span></div>
+      <p class="mute" style="margin:4px 0 10px;font-size:13px">${esc(p.email)} · ${esc(p.country)} · ${p.reports} report${p.reports == 1 ? "" : "s"} · Best: ${p.best ? Object.entries(p.best).map(([m, s]) => `${s} in ${m} min`).join(", ") : "none yet"}</p>
+      <div class="row">${p.is_admin ? "" : playerActions(p.username, p.banned)}</div><div class="slot"></div></div>`).join("")
+      : `<p class="mute">No players match.</p>`;
+  } catch (e) { el.innerHTML = `<p class="mute">${esc(e.message)}</p>`; }
+}
+$("players").addEventListener("click", e => { const c = e.target.closest("[data-user]"); if (c) handlePlayerAction(e, c, loadPlayers); });
+
+/* films */
+$("tform").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const r = await rpc("admin_test_guess", { p_guess: $("tq").value });
+    $("tres").innerHTML = r.film_id ? `Counts as <b>${esc(r.title)}</b>${r.year ? `, ${r.year}` : ""}. TMDB id ${r.film_id}.` : `Doesn't match any film. Search for the film below to add it as an alias.`;
+  } catch (err) { $("tres").textContent = err.message; }
+};
+let lastF = "";
+$("fform").onsubmit = e => { e.preventDefault(); lastF = $("fq").value.trim(); loadFilms(); };
+async function loadFilms() {
+  const el = $("films");
+  if (!lastF) { el.innerHTML = ""; return; }
+  try {
+    const list = await rpc("admin_search_films", { p_query: lastF });
+    el.innerHTML = list.length ? list.map(f => `<div class="card" data-film="${f.id}">
+      <div class="row" style="justify-content:space-between"><b>${esc(f.title)}${f.year ? ` <span class="mute">${f.year}</span>` : ""}</b><span class="mute">TMDB ${f.id} · ${Number(f.votes).toLocaleString()} votes</span></div>
+      <div class="names">${(f.names || []).map(n => `<span class="name ${n.source === "admin" ? "admin" : ""}">${esc(n.name)}${n.source === "admin" ? ` <button class="link" data-rmalias="${esc(n.name)}" aria-label="Remove alias ${esc(n.name)}">×</button>` : ""}</span>`).join("")}</div>
+      <form class="row" style="margin-top:10px" data-aliasform><input placeholder="Add an alias, like LOTR" aria-label="New alias" required><button class="btn sm primary">Add alias</button></form></div>`).join("")
+      : `<p class="mute">No films match. New films arrive with the weekly TMDB sync.</p>`;
+  } catch (e) { el.innerHTML = `<p class="mute">${esc(e.message)}</p>`; }
+}
+$("films").addEventListener("submit", e => {
+  const f = e.target.closest("[data-aliasform]"); if (!f) return;
+  e.preventDefault();
+  const id = +f.closest("[data-film]").dataset.film;
+  act("admin_add_alias", { p_film: id, p_alias: f.querySelector("input").value.trim() }, "Alias added", loadFilms);
+});
+$("films").addEventListener("click", e => {
+  const b = e.target.closest("[data-rmalias]"); if (!b) return;
+  act("admin_remove_alias", { p_film: +b.closest("[data-film]").dataset.film, p_alias: b.dataset.rmalias }, "Alias removed", loadFilms);
+});
+
+/* leaderboards */
+$("breset").onclick = () => {
+  const m = $("bmode").value;
+  $("bconfirm").innerHTML = `<div class="confirm row"><span>Really delete every best score on the ${m} minute board?</span><button class="btn sm danger" id="byes">Yes, reset it</button><button class="btn sm" id="bno">Cancel</button></div>`;
+  $("bno").onclick = () => $("bconfirm").innerHTML = "";
+  $("byes").onclick = () => act("admin_reset_board", { p_mode: +m }, `The ${m} minute board has been reset`, async () => { $("bconfirm").innerHTML = ""; });
+};
+
+boot();

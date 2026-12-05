@@ -1,0 +1,727 @@
+-- =====================================================================
+-- Fidelio database
+-- Paste this whole file into the Supabase SQL Editor and press Run.
+-- It is safe to run again later: it only adds or replaces things.
+-- =====================================================================
+
+create extension if not exists unaccent with schema extensions;
+create extension if not exists fuzzystrmatch with schema extensions;
+create extension if not exists pgcrypto with schema extensions;
+
+-- ---------------------------------------------------------------------
+-- Title matching
+-- Every typed answer and every film name is turned into a "key" the same
+-- way: lower case, accents and punctuation removed, "Part II" -> "2",
+-- "The" at the start dropped, spaces removed.
+-- ---------------------------------------------------------------------
+
+create or replace function public.fid_unaccent(t text) returns text
+language sql immutable parallel safe strict
+as $$ select extensions.unaccent('extensions.unaccent'::regdictionary, t) $$;
+
+create or replace function public.fid_key(t text) returns text
+language plpgsql immutable parallel safe
+as $$
+declare s text := lower(public.fid_unaccent(coalesce(t, '')));
+begin
+  s := replace(s, '&', ' and ');
+  s := regexp_replace(s, '[^a-z0-9 ]', ' ', 'g');
+  s := regexp_replace(s, '\m(part|pt)\M', ' ', 'g');
+  s := regexp_replace(s, '\miii\M', '3', 'g');
+  s := regexp_replace(s, '\mii\M', '2', 'g');
+  s := regexp_replace(s, '\miv\M', '4', 'g');
+  s := regexp_replace(s, '\mtwo\M', '2', 'g');
+  s := regexp_replace(s, '\mthree\M', '3', 'g');
+  s := btrim(regexp_replace(s, '\s+', ' ', 'g'));
+  s := regexp_replace(s, '^(the|a|an) ', '');
+  return replace(s, ' ', '');
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Tables
+-- ---------------------------------------------------------------------
+
+create table if not exists public.films (
+  id         bigint primary key,            -- TMDB id
+  title      text not null,
+  year       int,
+  votes      int not null default 0,         -- TMDB vote count, used as popularity
+  updated_at timestamptz not null default now()
+);
+
+-- Every name a film can be typed as. prio 0 = alias added by an admin,
+-- 1 = official title, 2 = other titles and short forms.
+create table if not exists public.film_names (
+  id      bigserial primary key,
+  film_id bigint not null references public.films(id) on delete cascade,
+  name    text not null,
+  prio    smallint not null default 2,
+  source  text not null default 'tmdb' check (source in ('tmdb', 'admin')),
+  key     text generated always as (public.fid_key(name)) stored,
+  key_len int  generated always as (length(public.fid_key(name))) stored,
+  digits  text generated always as (regexp_replace(public.fid_key(name), '\D', '', 'g')) stored,
+  unique (film_id, name)
+);
+create index if not exists film_names_key on public.film_names (key);
+create index if not exists film_names_len on public.film_names (key_len, digits);
+
+create table if not exists public.profiles (
+  id           uuid primary key references auth.users(id) on delete cascade,
+  username     text not null,
+  avatar       smallint not null default 0 check (avatar between 0 and 5),
+  country      text not null default 'United Kingdom' check (length(country) between 2 and 40),
+  show_country boolean not null default false,
+  is_admin     boolean not null default false,
+  banned       boolean not null default false,
+  agreed_at    timestamptz,
+  created_at   timestamptz not null default now(),
+  constraint username_format check (username ~ '^[A-Za-z0-9_]{3,16}$')
+);
+create unique index if not exists profiles_username_lower on public.profiles (lower(username));
+
+create table if not exists public.games (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid references auth.users(id) on delete cascade,
+  mode        smallint not null check (mode in (1, 5, 10, 15, 20)),
+  started_at  timestamptz not null default now(),
+  ends_at     timestamptz not null,
+  finished_at timestamptz,
+  found_ids   bigint[] not null default '{}',
+  guesses     int not null default 0,
+  score       int not null default 0
+);
+create index if not exists games_started on public.games (started_at);
+
+create table if not exists public.best_scores (
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  mode        smallint not null,
+  score       int not null,
+  game_id     uuid,
+  achieved_at timestamptz not null default now(),
+  primary key (user_id, mode)
+);
+create index if not exists best_scores_board on public.best_scores (mode, score desc, achieved_at);
+
+create table if not exists public.friend_requests (
+  from_id    uuid not null references public.profiles(id) on delete cascade,
+  to_id      uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (from_id, to_id),
+  check (from_id <> to_id)
+);
+
+create table if not exists public.friendships (
+  a          uuid not null references public.profiles(id) on delete cascade,
+  b          uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (a, b),
+  check (a < b)
+);
+
+create table if not exists public.reports (
+  id          bigserial primary key,
+  reporter    uuid references public.profiles(id) on delete set null,
+  reported    uuid not null references public.profiles(id) on delete cascade,
+  reason      text not null check (reason in ('username', 'cheating', 'other')),
+  details     text check (length(details) <= 500),
+  status      text not null default 'open' check (status in ('open', 'resolved', 'dismissed')),
+  created_at  timestamptz not null default now(),
+  resolved_at timestamptz
+);
+
+-- Lock every table. The site only talks to the database through the
+-- functions below, which check who is asking.
+alter table public.films           enable row level security;
+alter table public.film_names      enable row level security;
+alter table public.profiles        enable row level security;
+alter table public.games           enable row level security;
+alter table public.best_scores     enable row level security;
+alter table public.friend_requests enable row level security;
+alter table public.friendships     enable row level security;
+alter table public.reports         enable row level security;
+revoke all on all tables in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- Helpers
+-- ---------------------------------------------------------------------
+
+create or replace function public.fid_name_ok(p text) returns boolean
+language sql immutable
+as $$
+  select p ~ '^[A-Za-z0-9_]{3,16}$'
+     and p !~* '(fuck|shit|cunt|bitch|nigg|fag|dick|wank|twat|piss|rape|nazi|hitler|slut|whore|admin|fidelio)'
+$$;
+
+create or replace function public.fid_uid() returns uuid
+language plpgsql stable security definer set search_path = public
+as $$
+declare u uuid := auth.uid();
+begin
+  if u is null then raise exception 'Please sign in first.'; end if;
+  if exists (select 1 from profiles where id = u and banned) then
+    raise exception 'This account has been suspended.';
+  end if;
+  return u;
+end $$;
+
+create or replace function public.fid_is_admin() returns boolean
+language sql stable security definer set search_path = public
+as $$ select exists (select 1 from profiles where id = auth.uid() and is_admin and not banned) $$;
+
+create or replace function public.fid_require_admin() returns void
+language plpgsql stable security definer set search_path = public
+as $$ begin if not public.fid_is_admin() then raise exception 'Admins only.'; end if; end $$;
+
+create or replace function public.fid_user_by_name(p text) returns uuid
+language sql stable security definer set search_path = public
+as $$ select id from profiles where lower(username) = lower(btrim(p)) $$;
+
+create or replace function public.fid_are_friends(x uuid, y uuid) returns boolean
+language sql stable security definer set search_path = public
+as $$ select x is not null and y is not null and exists (select 1 from friendships where a = least(x, y) and b = greatest(x, y)) $$;
+
+-- Rank of a player on a board. Ties go to whoever got the score first.
+create or replace function public.fid_rank(p_user uuid, p_mode int, p_country text)
+returns table (rank bigint, total bigint)
+language sql stable security definer set search_path = public
+as $$
+  with b as (
+    select bs.user_id,
+           row_number() over (order by bs.score desc, bs.achieved_at) as rk,
+           count(*) over () as tot
+    from best_scores bs join profiles p on p.id = bs.user_id
+    where bs.mode = p_mode and not p.banned and (p_country is null or p.country = p_country)
+  )
+  select rk, tot from b where user_id = p_user
+$$;
+
+-- ---------------------------------------------------------------------
+-- New accounts: create the profile from the details given at sign up
+-- ---------------------------------------------------------------------
+
+create or replace function public.fid_handle_new_user() returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare m jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+        nm text := btrim(coalesce(m->>'username', ''));
+begin
+  if coalesce((m->>'age_ok')::boolean, false) is not true then
+    raise exception 'You must be 13 or older to create an account.';
+  end if;
+  if not public.fid_name_ok(nm) then raise exception 'That username is not allowed.'; end if;
+  if exists (select 1 from profiles where lower(username) = lower(nm)) then
+    raise exception 'That username is taken.';
+  end if;
+  insert into profiles (id, username, avatar, country, agreed_at)
+  values (new.id, nm,
+          least(greatest(coalesce((m->>'avatar')::int, 0), 0), 5),
+          left(coalesce(nullif(m->>'country', ''), 'United Kingdom'), 40),
+          now());
+  return new;
+end $$;
+
+drop trigger if exists fid_on_auth_user_created on auth.users;
+create trigger fid_on_auth_user_created after insert on auth.users
+  for each row execute function public.fid_handle_new_user();
+
+create or replace function public.username_available(p_username text) returns boolean
+language sql stable security definer set search_path = public
+as $$ select public.fid_name_ok(btrim(p_username)) and public.fid_user_by_name(p_username) is null $$;
+
+create or replace function public.my_profile() returns json
+language sql stable security definer set search_path = public
+as $$
+  select json_build_object('username', username, 'avatar', avatar, 'country', country,
+           'show_country', show_country, 'is_admin', is_admin, 'banned', banned)
+  from profiles where id = auth.uid()
+$$;
+
+create or replace function public.update_my_settings(p_avatar int, p_country text, p_show_country boolean)
+returns void language plpgsql security definer set search_path = public
+as $$
+declare u uuid := public.fid_uid();
+begin
+  update profiles set
+    avatar = coalesce(least(greatest(p_avatar, 0), 5), avatar),
+    country = coalesce(left(nullif(btrim(p_country), ''), 40), country),
+    show_country = coalesce(p_show_country, show_country)
+  where id = u;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- The game. The server keeps the clock and checks every answer,
+-- so scores can't be faked from the browser.
+-- ---------------------------------------------------------------------
+
+create or replace function public.fid_match(p_guess text)
+returns table (film_id bigint, title text, year int)
+language plpgsql stable security definer set search_path = public, extensions
+as $$
+declare k text := public.fid_key(p_guess);
+        n int := length(k);
+        maxd int;
+        dg text;
+begin
+  if n = 0 then return; end if;
+  return query
+    select f.id, f.title, f.year from film_names fn join films f on f.id = fn.film_id
+    where fn.key = k order by fn.prio, f.votes desc limit 1;
+  if found or n < 5 then return; end if;
+  maxd := case when n < 9 then 1 else 2 end;
+  dg := regexp_replace(k, '\D', '', 'g');
+  return query
+    select f.id, f.title, f.year from film_names fn join films f on f.id = fn.film_id
+    where fn.key_len between n - maxd and n + maxd
+      and fn.digits = dg
+      and extensions.levenshtein_less_equal(fn.key, k, maxd) <= maxd
+    order by extensions.levenshtein_less_equal(fn.key, k, maxd), fn.prio, f.votes desc
+    limit 1;
+end $$;
+
+create or replace function public.start_game(p_mode int) returns json
+language plpgsql volatile security definer set search_path = public
+as $$
+declare u uuid := auth.uid(); g games;
+begin
+  if p_mode not in (1, 5, 10, 15, 20) then raise exception 'Unknown round length.'; end if;
+  if u is not null and exists (select 1 from profiles where id = u and banned) then
+    raise exception 'This account has been suspended.';
+  end if;
+  delete from games where user_id is null and started_at < now() - interval '2 days';
+  insert into games (user_id, mode, ends_at)
+  values (u, p_mode, now() + make_interval(mins => p_mode))
+  returning * into g;
+  return json_build_object('id', g.id, 'ends_at', g.ends_at, 'server_now', now(), 'films', (select count(*) from films));
+end $$;
+
+create or replace function public.submit_guess(p_game uuid, p_guess text) returns json
+language plpgsql volatile security definer set search_path = public
+as $$
+declare g games; m record;
+begin
+  select * into g from games where id = p_game for update;
+  if not found then raise exception 'Game not found.'; end if;
+  if g.user_id is not null and g.user_id is distinct from auth.uid() then raise exception 'Not your game.'; end if;
+  if g.finished_at is not null or now() > g.ends_at + interval '2 seconds' or g.guesses >= 5000 then
+    return json_build_object('status', 'over', 'count', g.score);
+  end if;
+  update games set guesses = guesses + 1 where id = g.id;
+  if length(coalesce(p_guess, '')) > 200 then return json_build_object('status', 'none', 'count', g.score); end if;
+  select * into m from public.fid_match(p_guess);
+  if m.film_id is null then
+    return json_build_object('status', 'none', 'count', g.score);
+  end if;
+  if m.film_id = any (g.found_ids) then
+    return json_build_object('status', 'dup', 'title', m.title, 'year', m.year, 'count', g.score);
+  end if;
+  update games set found_ids = found_ids || m.film_id, score = score + 1 where id = g.id;
+  return json_build_object('status', 'ok', 'title', m.title, 'year', m.year, 'count', g.score + 1);
+end $$;
+
+create or replace function public.fid_save_best(p_user uuid, g games) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  if g.score <= 0 then return; end if;
+  insert into best_scores (user_id, mode, score, game_id, achieved_at)
+  values (p_user, g.mode, g.score, g.id, coalesce(g.finished_at, now()))
+  on conflict (user_id, mode) do update
+    set score = excluded.score, game_id = excluded.game_id, achieved_at = excluded.achieved_at
+    where excluded.score > best_scores.score;
+end $$;
+
+create or replace function public.finish_game(p_game uuid) returns json
+language plpgsql volatile security definer set search_path = public
+as $$
+declare g games; rk bigint; tot bigint; best int;
+begin
+  select * into g from games where id = p_game for update;
+  if not found then raise exception 'Game not found.'; end if;
+  if g.user_id is not null and g.user_id is distinct from auth.uid() then raise exception 'Not your game.'; end if;
+  if g.finished_at is null then
+    update games set finished_at = least(now(), ends_at) where id = g.id returning * into g;
+  end if;
+  if g.user_id is not null and not exists (select 1 from profiles where id = g.user_id and banned) then
+    perform public.fid_save_best(g.user_id, g);
+    select score into best from best_scores where user_id = g.user_id and mode = g.mode;
+    select x.rank, x.total into rk, tot from public.fid_rank(g.user_id, g.mode, null) x;
+  end if;
+  return json_build_object('score', g.score, 'mode', g.mode, 'saved', g.user_id is not null,
+    'films', (select coalesce(json_agg(f.title order by x.ord), '[]'::json)
+              from unnest(g.found_ids) with ordinality x(fid, ord) join films f on f.id = x.fid),
+    'best', best, 'rank', rk, 'total', tot);
+end $$;
+
+-- After signing up, a guest can put the game they just played on the board.
+create or replace function public.claim_game(p_game uuid) returns json
+language plpgsql volatile security definer set search_path = public
+as $$
+declare u uuid := public.fid_uid(); g games;
+begin
+  select * into g from games where id = p_game for update;
+  if not found or g.user_id is not null or g.started_at < now() - interval '24 hours' then
+    return json_build_object('claimed', false);
+  end if;
+  update games set user_id = u, finished_at = coalesce(finished_at, least(now(), ends_at))
+  where id = g.id returning * into g;
+  perform public.fid_save_best(u, g);
+  return json_build_object('claimed', true, 'score', g.score, 'mode', g.mode);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Leaderboards
+-- ---------------------------------------------------------------------
+
+create or replace function public.leaderboard(p_mode int, p_country text default null, p_offset int default 0, p_limit int default 50, p_search text default null)
+returns table (rank bigint, username text, avatar int, country text, score int, is_me boolean, is_friend boolean)
+language sql stable security definer set search_path = public
+as $$
+  with b as (
+    select bs.user_id, bs.score, p.username, p.avatar, p.country, p.show_country,
+           row_number() over (order by bs.score desc, bs.achieved_at) as rk
+    from best_scores bs join profiles p on p.id = bs.user_id
+    where bs.mode = p_mode and not p.banned and (p_country is null or p.country = p_country)
+  )
+  select b.rk, b.username, b.avatar::int,
+         case when b.show_country or b.user_id = auth.uid() or public.fid_are_friends(b.user_id, auth.uid()) then b.country end,
+         b.score, b.user_id is not distinct from auth.uid(), public.fid_are_friends(b.user_id, auth.uid())
+  from b
+  where p_search is null or b.username ilike '%' || replace(replace(replace(p_search, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+  order by b.rk
+  offset greatest(p_offset, 0) limit least(greatest(p_limit, 1), 100)
+$$;
+
+create or replace function public.leaderboard_meta(p_mode int, p_country text default null) returns json
+language sql stable security definer set search_path = public
+as $$
+  select json_build_object(
+    'total', (select count(*) from best_scores bs join profiles p on p.id = bs.user_id
+              where bs.mode = p_mode and not p.banned and (p_country is null or p.country = p_country)),
+    'me', (select json_build_object('rank', r.rank, 'score', bs.score)
+           from best_scores bs, public.fid_rank(auth.uid(), p_mode, p_country) r
+           where bs.user_id = auth.uid() and bs.mode = p_mode))
+$$;
+
+-- ---------------------------------------------------------------------
+-- Profiles and friends
+-- ---------------------------------------------------------------------
+
+create or replace function public.get_profile(p_username text) returns json
+language plpgsql stable security definer set search_path = public
+as $$
+declare me uuid := auth.uid(); p profiles; fr boolean; mine boolean; stats json;
+begin
+  select * into p from profiles where lower(username) = lower(btrim(p_username));
+  if not found or (p.banned and p.id is distinct from me and not public.fid_is_admin()) then
+    raise exception 'Player not found.';
+  end if;
+  mine := p.id = me;
+  fr := public.fid_are_friends(p.id, me);
+  if mine or fr then
+    select json_agg(json_build_object('mode', m, 'score', bs.score,
+             'rank', (select rank from public.fid_rank(p.id, m, null)),
+             'total', (select total from public.fid_rank(p.id, m, null)),
+             'country_rank', (select rank from public.fid_rank(p.id, m, p.country))) order by m)
+      into stats
+    from unnest(array[1, 5, 10, 15, 20]) m left join best_scores bs on bs.user_id = p.id and bs.mode = m;
+  end if;
+  return json_build_object('username', p.username, 'avatar', p.avatar,
+    'country', case when p.show_country or mine or fr then p.country end,
+    'is_me', coalesce(mine, false), 'is_friend', fr,
+    'request_sent', exists (select 1 from friend_requests where from_id = me and to_id = p.id),
+    'request_received', exists (select 1 from friend_requests where from_id = p.id and to_id = me),
+    'show_country', case when mine then p.show_country end,
+    'stats', stats);
+end $$;
+
+create or replace function public.send_friend_request(p_username text) returns text
+language plpgsql volatile security definer set search_path = public
+as $$
+declare me uuid := public.fid_uid(); them uuid := public.fid_user_by_name(p_username);
+begin
+  if them is null or exists (select 1 from profiles where id = them and banned) then
+    raise exception 'No player has that username.';
+  end if;
+  if them = me then raise exception 'That''s you.'; end if;
+  if public.fid_are_friends(me, them) then raise exception 'You''re already friends.'; end if;
+  if exists (select 1 from friend_requests where from_id = them and to_id = me) then
+    delete from friend_requests where from_id = them and to_id = me;
+    insert into friendships (a, b) values (least(me, them), greatest(me, them)) on conflict do nothing;
+    return 'accepted';
+  end if;
+  if exists (select 1 from friend_requests where from_id = me and to_id = them) then
+    raise exception 'You''ve already sent them a request.';
+  end if;
+  if (select count(*) from friend_requests where from_id = me) >= 100 then
+    raise exception 'You have too many requests waiting.';
+  end if;
+  insert into friend_requests (from_id, to_id) values (me, them);
+  return 'sent';
+end $$;
+
+create or replace function public.respond_friend_request(p_username text, p_accept boolean) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+declare me uuid := public.fid_uid(); them uuid := public.fid_user_by_name(p_username);
+begin
+  delete from friend_requests where from_id = them and to_id = me;
+  if not found then raise exception 'That request no longer exists.'; end if;
+  if p_accept then
+    insert into friendships (a, b) values (least(me, them), greatest(me, them)) on conflict do nothing;
+  end if;
+end $$;
+
+create or replace function public.cancel_friend_request(p_username text) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+declare me uuid := public.fid_uid();
+begin delete from friend_requests where from_id = me and to_id = public.fid_user_by_name(p_username); end $$;
+
+create or replace function public.remove_friend(p_username text) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+declare me uuid := public.fid_uid(); them uuid := public.fid_user_by_name(p_username);
+begin delete from friendships where a = least(me, them) and b = greatest(me, them); end $$;
+
+create or replace function public.my_friends() returns json
+language sql stable security definer set search_path = public
+as $$
+  select json_build_object(
+    'friends', coalesce((select json_agg(json_build_object('username', p.username, 'avatar', p.avatar, 'country', p.country) order by lower(p.username))
+                from friendships f join profiles p on p.id = case when f.a = auth.uid() then f.b else f.a end
+                where (f.a = auth.uid() or f.b = auth.uid()) and not p.banned), '[]'::json),
+    'incoming', coalesce((select json_agg(json_build_object('username', p.username, 'avatar', p.avatar,
+                  'country', case when p.show_country then p.country end) order by r.created_at desc)
+                from friend_requests r join profiles p on p.id = r.from_id
+                where r.to_id = auth.uid() and not p.banned), '[]'::json),
+    'outgoing', coalesce((select json_agg(json_build_object('username', p.username, 'avatar', p.avatar,
+                  'country', case when p.show_country then p.country end) order by r.created_at desc)
+                from friend_requests r join profiles p on p.id = r.to_id
+                where r.from_id = auth.uid()), '[]'::json))
+$$;
+
+create or replace function public.report_player(p_username text, p_reason text, p_details text default null) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+declare me uuid := public.fid_uid(); them uuid := public.fid_user_by_name(p_username);
+begin
+  if them is null then raise exception 'Player not found.'; end if;
+  if (select count(*) from reports where reporter = me and created_at > now() - interval '1 day') >= 20 then
+    raise exception 'You''ve sent a lot of reports today. Please try again tomorrow.';
+  end if;
+  insert into reports (reporter, reported, reason, details) values (me, them, p_reason, left(p_details, 500));
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Your data
+-- ---------------------------------------------------------------------
+
+create or replace function public.export_my_data() returns json
+language sql stable security definer set search_path = public
+as $$
+  select json_build_object(
+    'account', (select json_build_object('email', u.email, 'username', p.username, 'avatar', p.avatar,
+                  'country', p.country, 'show_country', p.show_country, 'agreed_to_terms', p.agreed_at,
+                  'created_at', p.created_at)
+                from profiles p join auth.users u on u.id = p.id where p.id = auth.uid()),
+    'best_scores', (select coalesce(json_agg(json_build_object('mode', mode, 'score', score, 'achieved_at', achieved_at)), '[]'::json)
+                    from best_scores where user_id = auth.uid()),
+    'games', (select coalesce(json_agg(json_build_object('mode', g.mode, 'score', g.score, 'started_at', g.started_at,
+                'films', (select coalesce(json_agg(f.title), '[]'::json) from films f where f.id = any (g.found_ids)))
+                order by g.started_at desc), '[]'::json)
+              from games g where g.user_id = auth.uid()),
+    'friends_and_requests', public.my_friends(),
+    'reports_sent', (select coalesce(json_agg(json_build_object('player', p.username, 'reason', r.reason, 'created_at', r.created_at)), '[]'::json)
+                     from reports r join profiles p on p.id = r.reported where r.reporter = auth.uid()))
+$$;
+
+create or replace function public.delete_my_account() returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+declare u uuid := auth.uid();
+begin
+  if u is null then raise exception 'Please sign in first.'; end if;
+  delete from auth.users where id = u;   -- removes profile, scores, games, friends
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Admin
+-- To make yourself an admin, run once in the SQL Editor:
+--   update public.profiles set is_admin = true where username = 'YourUsername';
+-- ---------------------------------------------------------------------
+
+create or replace function public.admin_stats() returns json
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  return json_build_object(
+    'players', (select count(*) from profiles),
+    'new_players_7d', (select count(*) from profiles where created_at > now() - interval '7 days'),
+    'games_today', (select count(*) from games where started_at > date_trunc('day', now())),
+    'games_7d', (select count(*) from games where started_at > now() - interval '7 days'),
+    'open_reports', (select count(*) from reports where status = 'open'),
+    'banned', (select count(*) from profiles where banned),
+    'films', (select count(*) from films),
+    'film_names', (select count(*) from film_names));
+end $$;
+
+create or replace function public.admin_reports(p_status text default 'open') returns json
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  return (select coalesce(json_agg(json_build_object('id', r.id, 'reporter', rp.username, 'reported', tp.username,
+            'reported_banned', tp.banned, 'reason', r.reason, 'details', r.details, 'status', r.status,
+            'created_at', r.created_at,
+            'reports_against', (select count(*) from reports x where x.reported = r.reported))
+            order by r.created_at desc), '[]'::json)
+          from (select * from reports where p_status is null or status = p_status order by created_at desc limit 200) r
+          left join profiles rp on rp.id = r.reporter
+          join profiles tp on tp.id = r.reported);
+end $$;
+
+create or replace function public.admin_set_report(p_id bigint, p_status text) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  update reports set status = p_status, resolved_at = case when p_status = 'open' then null else now() end where id = p_id;
+end $$;
+
+create or replace function public.admin_find_players(p_query text) returns json
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  return (select coalesce(json_agg(x), '[]'::json) from (
+    select p.username, u.email, p.country, p.banned, p.is_admin, p.created_at,
+           (select json_object_agg(mode, score) from best_scores where user_id = p.id) as best,
+           (select count(*) from reports where reported = p.id) as reports
+    from profiles p join auth.users u on u.id = p.id
+    where p.username ilike '%' || p_query || '%' or u.email ilike '%' || p_query || '%'
+    order by lower(p.username) limit 50) x);
+end $$;
+
+create or replace function public.admin_set_ban(p_username text, p_banned boolean) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  update profiles set banned = p_banned where lower(username) = lower(p_username) and not is_admin;
+  if not found then raise exception 'Player not found, or they are an admin.'; end if;
+end $$;
+
+create or replace function public.admin_rename(p_username text, p_new text) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  if p_new !~ '^[A-Za-z0-9_]{3,16}$' then raise exception 'Usernames need 3 to 16 letters, numbers or underscores.'; end if;
+  if exists (select 1 from profiles where lower(username) = lower(p_new) and lower(username) <> lower(p_username)) then
+    raise exception 'That username is taken.';
+  end if;
+  update profiles set username = p_new where lower(username) = lower(p_username);
+  if not found then raise exception 'Player not found.'; end if;
+end $$;
+
+create or replace function public.admin_delete_scores(p_username text, p_mode int default null) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  delete from best_scores where user_id = public.fid_user_by_name(p_username) and (p_mode is null or mode = p_mode);
+end $$;
+
+create or replace function public.admin_reset_board(p_mode int) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  delete from best_scores where mode = p_mode;
+end $$;
+
+create or replace function public.admin_search_films(p_query text) returns json
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  return (select coalesce(json_agg(x), '[]'::json) from (
+    select f.id, f.title, f.year, f.votes,
+           (select json_agg(json_build_object('name', n.name, 'source', n.source) order by n.prio, n.name)
+            from film_names n where n.film_id = f.id) as names
+    from films f
+    where f.title ilike '%' || p_query || '%' or f.id::text = p_query
+    order by f.votes desc limit 30) x);
+end $$;
+
+create or replace function public.admin_add_alias(p_film bigint, p_alias text) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  if length(public.fid_key(p_alias)) = 0 then raise exception 'That alias is empty.'; end if;
+  insert into film_names (film_id, name, prio, source) values (p_film, btrim(p_alias), 0, 'admin')
+  on conflict (film_id, name) do update set prio = 0, source = 'admin';
+end $$;
+
+create or replace function public.admin_remove_alias(p_film bigint, p_alias text) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  delete from film_names where film_id = p_film and name = p_alias and source = 'admin';
+end $$;
+
+create or replace function public.admin_test_guess(p_guess text) returns json
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  return (select json_build_object('key', public.fid_key(p_guess), 'film_id', m.film_id, 'title', m.title, 'year', m.year)
+          from (select 1) one left join public.fid_match(p_guess) m on true);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Who can call what
+-- ---------------------------------------------------------------------
+
+revoke execute on all functions in schema public from public, anon, authenticated;
+
+grant execute on function public.fid_key(text), public.fid_unaccent(text) to anon, authenticated, service_role;
+grant execute on function
+  public.username_available(text),
+  public.start_game(int),
+  public.submit_guess(uuid, text),
+  public.finish_game(uuid),
+  public.leaderboard(int, text, int, int, text),
+  public.leaderboard_meta(int, text),
+  public.get_profile(text)
+to anon, authenticated;
+
+grant execute on function
+  public.my_profile(),
+  public.update_my_settings(int, text, boolean),
+  public.claim_game(uuid),
+  public.send_friend_request(text),
+  public.respond_friend_request(text, boolean),
+  public.cancel_friend_request(text),
+  public.remove_friend(text),
+  public.my_friends(),
+  public.report_player(text, text, text),
+  public.export_my_data(),
+  public.delete_my_account(),
+  public.admin_stats(),
+  public.admin_reports(text),
+  public.admin_set_report(bigint, text),
+  public.admin_find_players(text),
+  public.admin_set_ban(text, boolean),
+  public.admin_rename(text, text),
+  public.admin_delete_scores(text, int),
+  public.admin_reset_board(int),
+  public.admin_search_films(text),
+  public.admin_add_alias(bigint, text),
+  public.admin_remove_alias(bigint, text),
+  public.admin_test_guess(text)
+to authenticated;

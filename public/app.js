@@ -1,0 +1,506 @@
+import { configured, rpc, auth } from "./client.js";
+
+/* ---------- basics ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const local = {
+  get(k, d) { try { const v = localStorage.getItem("fid_" + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { v == null ? localStorage.removeItem("fid_" + k) : localStorage.setItem("fid_" + k, JSON.stringify(v)); } catch (e) {} },
+};
+const MODES = [1, 5, 10, 15, 20];
+const AVS = [["a-pop", "#ffd6dc"], ["a-clap", "#d9e4ff"], ["a-reel", "#e3dcff"], ["a-3d", "#1d2333"], ["a-tix", "#fff0c2"], ["a-cam", "#d6f2e4"]];
+const COUNTRIES = ["United Kingdom", "United States", "Ireland", "Canada", "Australia", "New Zealand", "France", "Germany", "Spain", "Italy", "Netherlands", "Belgium", "Sweden", "Norway", "Denmark", "Poland", "Portugal", "India", "Brazil", "Mexico", "South Africa", "Nigeria", "Japan", "Other"];
+const avHtml = (i, cls = "av") => { const a = AVS[i] || AVS[0]; return `<span class="${cls}" style="background:${a[1]}"><svg><use href="#${a[0]}"/></svg></span>`; };
+const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+const guessCountry = () => {
+  const m = { "Europe/London": "United Kingdom", "Europe/Belfast": "United Kingdom", "Europe/Dublin": "Ireland", "Europe/Paris": "France", "Europe/Berlin": "Germany", "Europe/Madrid": "Spain", "Europe/Rome": "Italy", "Europe/Amsterdam": "Netherlands", "Europe/Brussels": "Belgium", "Europe/Stockholm": "Sweden", "Europe/Oslo": "Norway", "Europe/Copenhagen": "Denmark", "Europe/Warsaw": "Poland", "Europe/Lisbon": "Portugal", "Asia/Kolkata": "India", "Asia/Tokyo": "Japan", "Africa/Johannesburg": "South Africa", "Africa/Lagos": "Nigeria", "Pacific/Auckland": "New Zealand" };
+  if (m[tz]) return m[tz];
+  if (tz.startsWith("Australia/")) return "Australia";
+  if (/America\/(Toronto|Vancouver|Edmonton|Winnipeg|Halifax|Montreal|Regina)/.test(tz)) return "Canada";
+  if (/America\/(Sao_Paulo|Bahia|Fortaleza|Recife|Manaus)/.test(tz)) return "Brazil";
+  if (/America\/(Mexico_City|Cancun|Monterrey|Tijuana)/.test(tz)) return "Mexico";
+  if (tz.startsWith("America/")) return "United States";
+  return "United Kingdom";
+};
+const toast = t => { const el = $("toast"); el.textContent = t; el.classList.remove("hide"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add("hide"), 3600); };
+const closeAll = () => document.querySelectorAll(".ov").forEach(o => o.classList.add("hide"));
+document.querySelectorAll(".ov").forEach(o => o.addEventListener("click", e => { if (e.target === o) o.classList.add("hide"); }));
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeAll(); });
+
+let me = null;                 // my profile when signed in
+let mode = 5, scope = "global", open = false;
+let fr = { friends: [], incoming: [], outgoing: [] };
+
+/* ---------- header and time pills ---------- */
+const renderHdr = () => {
+  $("hdr").innerHTML = (me
+    ? `<div class="hrow">${me.is_admin ? `<a class="link" href="admin.html" style="display:inline-flex;align-items:center;text-decoration:none">Admin</a>` : ""}<button class="who" id="meBtn" aria-label="Your profile" style="display:flex;align-items:center;gap:8px">${avHtml(me.avatar)}<b>${esc(me.username)}</b></button><button class="link" id="out">Sign out</button></div>`
+    : `<div class="hrow"><button class="link" data-si>Sign in</button><button class="btn primary" data-su>Create account</button></div>`)
+    + `<button class="btn" id="frBtn">Friends${me && fr.incoming.length ? `<span class="badge">${fr.incoming.length}</span>` : ""}</button>`;
+  $("frBtn").onclick = openFr;
+  if (me) {
+    $("meBtn").onclick = () => openProfile(me.username);
+    $("out").onclick = async () => { await auth.signOut(); me = null; refreshAll(); toast("You're signed out"); };
+  }
+};
+const renderTimes = () => {
+  $("times").innerHTML = MODES.map(m => `<button aria-pressed="${m === mode}" data-m="${m}">${m} min</button>`).join("");
+  $("playSub").textContent = `${mode} minute round`;
+};
+$("times").onclick = e => { const b = e.target.closest("button"); if (!b) return; mode = +b.dataset.m; renderTimes(); loadBoard(); };
+
+/* ---------- leaderboard ---------- */
+const list = $("list");
+const MED = { 1: ["gG", "--gold"], 2: ["gS", "--silver"], 3: ["gB", "--bronze"] };
+let rows = [], rowsStart = 0, total = 0, meta = null, boardSeq = 0, loadingMore = false, searchQ = "";
+const regionName = () => me ? me.country : guessCountry();
+const boardCountry = () => scope === "region" ? regionName() : null;
+const empty = t => `<div class="empty">${esc(t)}</div>`;
+const row = p => {
+  const m = MED[p.rank];
+  const rk = m ? `<svg viewBox="0 0 24 28" style="--m:url(#${m[0]})" aria-label="Rank ${p.rank}"><use href="#medal"/><text x="12" y="21.4" text-anchor="middle" font-size="9.5" font-weight="800" font-family="Inter,sans-serif" fill="${["", "#5a3d00", "#353e48", "#4a2408"][p.rank]}">${p.rank}</text></svg>` : Number(p.rank).toLocaleString();
+  const f = p.is_friend && !p.is_me;
+  return `<div class="row ${m ? "r" + p.rank : ""} ${f ? "fr" : ""}" data-rank="${p.rank}" data-name="${esc(p.username)}"><span class="rk">${rk}</span>${avHtml(p.avatar)}<span class="nm"><span class="${m ? "shine" : ""}" style="${m ? `--m:var(${m[1]})` : ""}">${esc(p.username)}${p.is_me ? " (you)" : ""}</span>${f ? `<span class="tag">Friend</span>` : ""}<small>${p.country ? esc(p.country) : p.is_me ? "Country hidden" : "&nbsp;"}</small></span><span class="sc">${p.score}</span></div>`;
+};
+const renderMe = () => {
+  const el = $("me");
+  if (!me) { el.innerHTML = `<span class="av" style="background:var(--line)"></span><span class="nm">Guest<small>Sign up to get on the leaderboard</small></span><button class="btn primary" data-su>Sign up</button>`; return; }
+  el.innerHTML = meta && meta.me
+    ? `<span class="rk">${Number(meta.me.rank).toLocaleString()}</span>${avHtml(me.avatar)}<span class="nm">${esc(me.username)} (you)<small>of ${Number(total).toLocaleString()} players</small></span><span class="sc">${meta.me.score}</span>`
+    : `${avHtml(me.avatar)}<span class="nm">${esc(me.username)}<small>Play a ${mode} minute round to get ranked</small></span>`;
+};
+const renderBoard = () => {
+  $("lbHead").textContent = `Leaderboard · ${mode} min`;
+  $("regBtn").textContent = regionName();
+  list.classList.toggle("open", open);
+  $("more").textContent = open ? "Show less" : "Show more";
+  $("more").classList.toggle("hide", total <= 10);
+  list.innerHTML = rows.length ? rows.map(row).join("") : empty("No scores here yet. Be the first.");
+  renderMe();
+};
+async function loadBoard() {
+  const seq = ++boardSeq;
+  searchQ = ""; $("search").value = ""; rowsStart = 0;
+  $("lbHead").textContent = `Leaderboard · ${mode} min`;
+  $("regBtn").textContent = regionName();
+  if (!configured) { list.innerHTML = empty("The leaderboard appears once the game is connected."); renderMe(); $("more").classList.add("hide"); return; }
+  try {
+    const c = boardCountry();
+    const [r, m] = await Promise.all([
+      rpc("leaderboard", { p_mode: mode, p_country: c, p_offset: 0, p_limit: open ? 50 : 10, p_search: null }),
+      rpc("leaderboard_meta", { p_mode: mode, p_country: c }),
+    ]);
+    if (seq !== boardSeq) return;
+    rows = r || []; meta = m; total = m ? m.total : 0;
+    renderBoard();
+    list.scrollTop = 0;
+  } catch (e) { if (seq === boardSeq) list.innerHTML = empty(e.message); }
+}
+list.addEventListener("scroll", async () => {
+  if (!open || searchQ || loadingMore || rowsStart + rows.length >= total) return;
+  if (list.scrollTop + list.clientHeight < list.scrollHeight - 200) return;
+  loadingMore = true;
+  const seq = boardSeq;
+  try {
+    const more = await rpc("leaderboard", { p_mode: mode, p_country: boardCountry(), p_offset: rowsStart + rows.length, p_limit: 50, p_search: null });
+    if (seq === boardSeq && more && more.length) { rows = rows.concat(more); list.insertAdjacentHTML("beforeend", more.map(row).join("")); }
+  } catch (e) {} finally { loadingMore = false; }
+});
+let searchT = 0;
+$("search").addEventListener("input", e => {
+  clearTimeout(searchT);
+  const q = e.target.value.trim();
+  searchT = setTimeout(async () => {
+    searchQ = q;
+    if (!q) { list.classList.toggle("open", open); list.innerHTML = rows.map(row).join("") || empty("No scores here yet."); return; }
+    if (!configured) return;
+    try {
+      const hits = await rpc("leaderboard", { p_mode: mode, p_country: boardCountry(), p_offset: 0, p_limit: 50, p_search: q });
+      if (searchQ !== q) return;
+      list.classList.add("open");
+      list.innerHTML = hits.length ? hits.map(row).join("") : empty("No players found");
+    } catch (err) { list.innerHTML = empty(err.message); }
+  }, 250);
+});
+list.addEventListener("click", async e => {
+  const r = e.target.closest(".row");
+  if (!r) return;
+  if (!searchQ) { openProfile(r.dataset.name); return; }
+  const rank = +r.dataset.rank;
+  searchQ = ""; $("search").value = ""; open = true;
+  rowsStart = Math.max(0, rank - 20);
+  try {
+    rows = await rpc("leaderboard", { p_mode: mode, p_country: boardCountry(), p_offset: rowsStart, p_limit: 50, p_search: null });
+    renderBoard();
+    const el = list.querySelector(`[data-rank="${rank}"]`);
+    if (el) { list.scrollTop = el.offsetTop - list.offsetTop - list.clientHeight / 2; el.classList.add("flash"); }
+  } catch (err) { toast(err.message); }
+});
+$("more").onclick = () => { open = !open; loadBoard(); };
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  scope = b.dataset.s;
+  document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  loadBoard();
+});
+
+/* ---------- game ---------- */
+let game = null, tick = 0, queue = Promise.resolve(), played = 0, pending = null;
+const show = v => {
+  ["home", "game", "end", "legal"].forEach(x => $(x).classList.toggle("hide", x !== v));
+  $("foot").classList.toggle("hide", v === "game");
+  $("hdr").classList.toggle("hide", v === "game");
+};
+const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+async function start() {
+  if (!configured) { toast("The game isn't connected to its database yet."); return; }
+  const btns = [$("playBtn"), $("again")];
+  btns.forEach(b => b.disabled = true);
+  try {
+    const g = await rpc("start_game", { p_mode: mode });
+    const offset = Date.parse(g.server_now) - Date.now();
+    game = { id: g.id, mode, end: Date.parse(g.ends_at) - offset, dur: mode * 60000, over: false, count: 0 };
+    $("filmCount").textContent = `${Number(g.films).toLocaleString()} films to find`;
+    $("chips").innerHTML = ""; $("cnt").textContent = "0"; $("fb").textContent = ""; $("fb").className = "fb";
+    $("gIn").value = ""; $("gIn").disabled = false;
+    show("game"); $("gIn").focus();
+    clearInterval(tick); tick = setInterval(step, 250); step();
+  } catch (e) { toast(e.message); } finally { btns.forEach(b => b.disabled = false); }
+}
+function step() {
+  if (!game) return;
+  const left = game.end - Date.now();
+  $("timer").textContent = fmt(left);
+  $("timer").classList.toggle("low", left < 10500);
+  $("bar").style.width = Math.max(0, left / game.dur * 100) + "%";
+  if (left <= 0) finish(true);
+}
+async function guess(v, g) {
+  if (g.over) return;
+  const fb = $("fb");
+  try {
+    const r = await rpc("submit_guess", { p_game: g.id, p_guess: v });
+    if (r.status === "ok") {
+      fb.textContent = v.trim().toLowerCase() === r.title.toLowerCase() ? `✓ ${r.title}` : `✓ Counted as ${r.title}`;
+      fb.className = "fb ok";
+      const c = document.createElement("span"); c.className = "chip"; c.textContent = r.title; $("chips").prepend(c);
+    } else if (r.status === "dup") { fb.textContent = `Already got ${r.title}`; fb.className = "fb dup"; }
+    else if (r.status === "none") { fb.textContent = `"${v.trim()}" isn't on our film list`; fb.className = "fb no"; }
+    else if (r.status === "over") { finish(true); }
+    if (typeof r.count === "number") { g.count = r.count; $("cnt").textContent = r.count; }
+  } catch (e) { fb.textContent = e.message; fb.className = "fb no"; }
+}
+$("gForm").onsubmit = e => {
+  e.preventDefault();
+  const v = $("gIn").value;
+  if (!v.trim() || !game || game.over) return;
+  $("gIn").value = "";
+  const g = game;
+  queue = queue.then(() => guess(v, g));
+};
+async function finish(timeUp) {
+  if (!game || game.over) return;
+  const g = game; g.over = true;
+  clearInterval(tick);
+  $("gIn").disabled = true;
+  played += Math.min(g.dur, g.dur - Math.max(0, g.end - Date.now()));
+  await queue;
+  let r;
+  try { r = await rpc("finish_game", { p_game: g.id }); }
+  catch (e) { r = { score: g.count, mode: g.mode, films: [], saved: false, error: e.message }; }
+  pending = { id: g.id, mode: g.mode, score: r.score, result: r };
+  $("endLbl").textContent = timeUp ? "Time's up" : "Game over";
+  $("endScore").textContent = r.score;
+  $("endSub").textContent = `film${r.score === 1 ? "" : "s"} in ${g.mode} minute${g.mode > 1 ? "s" : ""}`;
+  $("endChips").innerHTML = r.films && r.films.length ? r.films.map(t => `<span class="chip">${esc(t)}</span>`).join("") : `<span class="note">No films this time.</span>`;
+  $("breakCard").classList.toggle("hide", played < 45 * 60000);
+  if (!me && r.score > 0) local.set("pending", { id: g.id, at: Date.now() });
+  renderCta();
+  show("end");
+}
+function renderCta() {
+  const c = $("endCta"), r = pending && pending.result;
+  if (!r) return;
+  if (r.error) { c.innerHTML = `<p style="margin:0">${esc(r.error)}</p>`; return; }
+  if (!me) {
+    c.innerHTML = r.score > 0
+      ? `<div class="cta"><p><b>Want this on the leaderboard?</b><br><span style="color:var(--mute)">Create an account and your ${r.score} goes on the ${r.mode} minute board.</span></p><button class="btn primary" data-su>Create account</button></div>`
+      : `<p style="margin:0;color:var(--mute)">Have another go. Every film you name counts.</p>`;
+    return;
+  }
+  c.innerHTML = r.best ? `<p style="margin:0"><b>Score saved.</b> Your best is ${r.best}, which ranks you #${Number(r.rank).toLocaleString()} of ${Number(r.total).toLocaleString()} on the ${r.mode} minute board.</p>` : `<p style="margin:0;color:var(--mute)">Name at least one film to get on the board.</p>`;
+}
+$("endBtn").onclick = () => finish(false);
+$("again").onclick = start;
+$("playBtn").onclick = start;
+$("homeBtn").onclick = () => { show("home"); loadBoard(); };
+$("share").onclick = async () => {
+  if (!pending) return;
+  const t = `I named ${pending.score} film${pending.score === 1 ? "" : "s"} in ${pending.mode} minute${pending.mode > 1 ? "s" : ""} on Fidelio. Can you beat me? ${location.origin}`;
+  try { await navigator.clipboard.writeText(t); $("share").textContent = "Copied"; } catch (e) { $("share").textContent = "Copy failed"; }
+  setTimeout(() => $("share").textContent = "Share score", 1800);
+};
+async function claimPending() {
+  const p = local.get("pending", null);
+  if (!p || !me) return;
+  local.set("pending", null);
+  if (Date.now() - p.at > 23 * 3600 * 1000) return;
+  try {
+    const r = await rpc("claim_game", { p_game: p.id });
+    if (r.claimed && r.score > 0) {
+      toast(`Your score of ${r.score} is now on the ${r.mode} minute board`);
+      loadBoard();
+      if (pending && pending.id === p.id) {
+        const m = await rpc("leaderboard_meta", { p_mode: r.mode, p_country: null });
+        if (m && m.me) pending.result = { ...pending.result, best: m.me.score, rank: m.me.rank, total: m.total };
+        renderCta();
+      }
+    }
+  } catch (e) {}
+}
+
+/* ---------- friends ---------- */
+const frow = (p, right, click) => `<div class="frow ${click ? "click" : ""}" data-name="${esc(p.username)}">${avHtml(p.avatar)}<span class="nm">${esc(p.username)}<small>${esc(p.country || "")}</small></span>${right}</div>`;
+async function loadFriends() {
+  if (!me) { fr = { friends: [], incoming: [], outgoing: [] }; renderHdr(); return; }
+  try { fr = await rpc("my_friends"); } catch (e) {}
+  renderHdr();
+  if (!$("frOv").classList.contains("hide")) renderFr();
+}
+function renderFr() {
+  const b = $("frBox");
+  if (!me) {
+    b.innerHTML = `<h2>Friends</h2><p style="color:var(--mute)">Create an account to add friends and compare stats.</p><div class="mact"><button class="btn" data-close>Close</button><button class="btn primary" data-su>Create account</button></div>`;
+    return;
+  }
+  b.innerHTML = `<h2>Friends</h2><h3>Add a friend</h3><form class="addf" id="addF"><input id="fIn" autocomplete="off" placeholder="Their username" aria-label="Friend's username"><button class="btn primary">Send request</button></form><div class="msg" id="fMsg" aria-live="polite"></div>`
+    + (fr.incoming.length ? `<h3>Friend requests</h3>` + fr.incoming.map(p => frow(p, `<button class="btn primary" data-acc="${esc(p.username)}">Accept</button><button class="btn" data-dec="${esc(p.username)}">Decline</button>`)).join("") : "")
+    + (fr.outgoing.length ? `<h3>Sent</h3>` + fr.outgoing.map(p => frow(p, `<button class="btn" data-cancel="${esc(p.username)}">Cancel</button>`)).join("") : "")
+    + `<h3>Your friends (${fr.friends.length})</h3>`
+    + (fr.friends.length ? fr.friends.map(p => frow(p, `<span class="link" style="min-height:0">View</span>`, true)).join("") : `<p class="note" style="text-align:left">No friends yet. Add someone by their username.</p>`)
+    + `<div class="mact"><button class="btn" data-close>Close</button></div>`;
+  $("addF").onsubmit = async e => {
+    e.preventDefault();
+    const v = $("fIn").value.trim(), m = $("fMsg");
+    if (!v) { m.style.color = "var(--red)"; m.textContent = "Type a username first."; return; }
+    try {
+      const r = await rpc("send_friend_request", { p_username: v });
+      await loadFriends();
+      toast(r === "accepted" ? `You and ${v} are now friends` : `Friend request sent to ${v}`);
+      loadBoard();
+    } catch (err) { m.style.color = "var(--red)"; m.textContent = err.message; }
+  };
+}
+async function openFr() { closeAll(); renderFr(); $("frOv").classList.remove("hide"); await loadFriends(); const f = $("fIn"); if (f) f.focus(); }
+$("frBox").addEventListener("click", async e => {
+  const t = e.target;
+  if (t.closest("[data-close]")) { closeAll(); return; }
+  try {
+    const a = t.closest("[data-acc]"), d = t.closest("[data-dec]"), c = t.closest("[data-cancel]"), r = t.closest(".frow.click");
+    if (a) { await rpc("respond_friend_request", { p_username: a.dataset.acc, p_accept: true }); toast(`You and ${a.dataset.acc} are now friends`); await loadFriends(); loadBoard(); }
+    else if (d) { await rpc("respond_friend_request", { p_username: d.dataset.dec, p_accept: false }); await loadFriends(); }
+    else if (c) { await rpc("cancel_friend_request", { p_username: c.dataset.cancel }); await loadFriends(); }
+    else if (r) openProfile(r.dataset.name);
+  } catch (err) { toast(err.message); }
+});
+
+/* ---------- profiles ---------- */
+async function openProfile(name) {
+  if (!configured) return;
+  let p;
+  try { p = await rpc("get_profile", { p_username: name }); } catch (e) { toast(e.message); return; }
+  const b = $("pfBox");
+  b.dataset.name = p.username;
+  let body;
+  if (p.stats) {
+    body = `<table class="stats"><thead><tr><th>Round</th><th>Best</th><th>Global</th><th>${esc(p.country || "Country")}</th></tr></thead><tbody>`
+      + p.stats.map(s => s.score
+        ? `<tr><td>${s.mode} min</td><td><b>${s.score}</b></td><td>#${Number(s.rank).toLocaleString()} <span style="color:var(--mute)">of ${Number(s.total).toLocaleString()}</span></td><td>#${Number(s.country_rank).toLocaleString()}</td></tr>`
+        : `<tr><td>${s.mode} min</td><td colspan="3" style="color:var(--mute);text-align:left">Not played yet</td></tr>`).join("")
+      + `</tbody></table>`;
+    if (p.is_friend) body += `<p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report</button> <button class="link" data-rm>Remove friend</button></p><div id="repBox"></div>`;
+    if (p.is_me) body += `<h3>Privacy</h3><label class="chk"><input type="checkbox" id="showC" ${p.show_country ? "checked" : ""}> <span>Show my country on leaderboards<br><small style="color:var(--mute)">Off by default. Country boards still count you either way. Friends can always see it.</small></span></label>`
+      + `<h3>Your data</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-copy>Copy my data</button><button class="btn danger" data-del>Delete account</button></div><div id="delBox"></div>`;
+  } else if (!me) {
+    body = `<div class="lock"><p style="margin:0 0 12px">Create an account to add ${esc(p.username)} as a friend and see their stats.</p><button class="btn primary" data-su>Create account</button></div>`;
+  } else {
+    body = `<div class="lock"><p style="margin:0 0 12px">Become friends to see ${esc(p.username)}'s stats and leaderboard places.</p>${p.request_received ? `<button class="btn primary" data-pacc>Accept friend request</button>` : p.request_sent ? `<button class="btn" disabled>Request sent</button>` : `<button class="btn primary" data-padd>Send friend request</button>`}</div><p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report player</button></p><div id="repBox"></div>`;
+  }
+  b.innerHTML = `<div class="pfh">${avHtml(p.avatar, "av lg")}<div><h2 style="margin:0">${esc(p.username)}${p.is_me ? " (you)" : ""}</h2><span style="color:var(--mute)">${esc(p.country || "Country hidden")}${p.is_friend ? ` · <span style="color:var(--blue);font-weight:600">Friend</span>` : ""}</span></div></div>${body}<div class="mact"><button class="btn" data-close>Close</button></div>`;
+  closeAll(); $("pfOv").classList.remove("hide");
+}
+$("pfBox").addEventListener("click", async e => {
+  const t = e.target, n = $("pfBox").dataset.name;
+  if (t.closest("[data-close]")) { closeAll(); return; }
+  try {
+    if (t.closest("[data-padd]")) { const r = await rpc("send_friend_request", { p_username: n }); toast(r === "accepted" ? `You and ${n} are now friends` : `Friend request sent to ${n}`); await loadFriends(); openProfile(n); loadBoard(); return; }
+    if (t.closest("[data-pacc]")) { await rpc("respond_friend_request", { p_username: n, p_accept: true }); toast(`You and ${n} are now friends`); await loadFriends(); openProfile(n); loadBoard(); return; }
+    if (t.closest("[data-rm]")) { await rpc("remove_friend", { p_username: n }); await loadFriends(); openProfile(n); loadBoard(); return; }
+    if (t.closest("[data-rep]")) {
+      $("repBox").innerHTML = `<div class="confirm rep"><b>Report ${esc(n)}</b>${[["username", "Offensive username"], ["cheating", "Cheating or fake scores"], ["other", "Something else"]].map(([v, l], i) => `<label><input type="radio" name="rr" value="${v}" ${i ? "" : "checked"}> ${l}</label>`).join("")}<textarea id="repTxt" maxlength="500" placeholder="Anything else we should know? Optional" style="width:100%;min-height:70px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font:inherit;margin-top:6px"></textarea><div class="mact" style="margin-top:8px"><button class="btn" data-repx>Cancel</button><button class="btn primary" data-reps>Send report</button></div></div>`;
+      return;
+    }
+    if (t.closest("[data-repx]")) { $("repBox").innerHTML = ""; return; }
+    if (t.closest("[data-reps]")) {
+      const reason = (document.querySelector('input[name="rr"]:checked') || {}).value || "other";
+      await rpc("report_player", { p_username: n, p_reason: reason, p_details: $("repTxt").value.trim() || null });
+      $("repBox").innerHTML = ""; toast("Thanks. We'll review this report."); return;
+    }
+    if (t.id === "showC") { await rpc("update_my_settings", { p_avatar: null, p_country: null, p_show_country: t.checked }); me.show_country = t.checked; loadBoard(); return; }
+    if (t.closest("[data-copy]")) {
+      const d = await rpc("export_my_data");
+      try { await navigator.clipboard.writeText(JSON.stringify(d, null, 2)); toast("Your data was copied"); } catch (err) { toast("Couldn't copy. Try again."); }
+      return;
+    }
+    if (t.closest("[data-del]")) { $("delBox").innerHTML = `<div class="confirm"><b>Delete your account?</b><p style="margin:6px 0 0">This permanently removes your account, scores, games and friends. It can't be undone.</p><div class="mact"><button class="btn" data-delx>Cancel</button><button class="btn primary" data-dely>Delete for good</button></div></div>`; return; }
+    if (t.closest("[data-delx]")) { $("delBox").innerHTML = ""; return; }
+    if (t.closest("[data-dely]")) { await rpc("delete_my_account"); auth.forget(); me = null; closeAll(); refreshAll(); toast("Your account has been deleted"); }
+  } catch (err) { toast(err.message); }
+});
+
+/* ---------- sign up, sign in, passwords ---------- */
+let mMode = "up", pickAv = 0, lastEmail = "";
+$("uCountry").innerHTML = COUNTRIES.map(c => `<option>${c}</option>`).join("");
+const renderAvs = () => { $("avs").innerHTML = AVS.map((a, i) => `<button type="button" aria-pressed="${i === pickAv}" data-a="${i}" style="background:${a[1]}" aria-label="Avatar ${i + 1}"><svg><use href="#${a[0]}"/></svg></button>`).join(""); };
+$("avs").onclick = e => { const b = e.target.closest("button"); if (b) { pickAv = +b.dataset.a; renderAvs(); } };
+const MCOPY = {
+  up: ["Create your account", "Get your scores on the leaderboard.", "Create account", "Already have an account?", "Sign in"],
+  in: ["Sign in", "Welcome back.", "Sign in", "New to Fidelio?", "Create account"],
+  forgot: ["Reset your password", "We'll email you a link to choose a new one.", "Send reset link", "Remembered it?", "Sign in"],
+  reset: ["Choose a new password", "Make it at least 8 characters.", "Save password", "", ""],
+  check: ["Check your email", "", "OK", "", ""],
+};
+function openM(m, info) {
+  if (!configured) { toast("Accounts switch on once the game is connected."); return; }
+  mMode = m;
+  const c = MCOPY[m];
+  $("mTitle").textContent = c[0]; $("mSub").textContent = c[1]; $("mGo").textContent = c[2];
+  $("mSwapTxt").textContent = c[3]; $("mSwap").textContent = c[4];
+  $("mSwapRow").classList.toggle("hide", !c[4]);
+  $("emailRow").classList.toggle("hide", !["up", "in", "forgot"].includes(m));
+  $("passRow").classList.toggle("hide", !["up", "in", "reset"].includes(m));
+  $("forgotRow").classList.toggle("hide", m !== "in");
+  $("upOnly").classList.toggle("hide", m !== "up");
+  $("suCancel").classList.toggle("hide", m === "check");
+  $("passLbl").textContent = m === "reset" ? "New password" : "Password";
+  $("uPass").autocomplete = m === "in" ? "current-password" : "new-password";
+  $("uPass").placeholder = m === "in" ? "Your password" : "At least 8 characters";
+  $("mInfo").classList.toggle("hide", !info);
+  $("mInfo").innerHTML = info || "";
+  $("uPass").value = ""; $("suErr").textContent = "";
+  if (m === "up") { $("uName").value = ""; $("uAge").checked = false; $("uTerms").checked = false; pickAv = Math.random() * 6 | 0; renderAvs(); $("uCountry").value = guessCountry(); }
+  if (lastEmail && !$("uEmail").value) $("uEmail").value = lastEmail;
+  closeAll(); $("ov").classList.remove("hide");
+  (m === "reset" ? $("uPass") : m === "check" ? $("mGo") : $("uEmail")).focus();
+}
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-su]")) openM("up");
+  else if (e.target.closest("[data-si]")) openM("in");
+  else if (e.target.closest("[data-resend]")) {
+    auth.resendConfirmation(lastEmail).then(() => toast("We've sent the link again"), err => toast(err.message));
+  }
+});
+$("mSwap").onclick = () => openM(mMode === "up" ? "in" : mMode === "in" ? "up" : "in");
+$("forgotBtn").onclick = () => openM("forgot");
+$("suCancel").onclick = closeAll;
+$("suForm").onsubmit = async e => {
+  e.preventDefault();
+  const err = $("suErr"), go = $("mGo");
+  const em = $("uEmail").value.trim().toLowerCase(), pw = $("uPass").value;
+  err.textContent = "";
+  if (mMode === "check") { closeAll(); return; }
+  if (["up", "in", "forgot"].includes(mMode) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { err.textContent = "Please enter a valid email address."; return; }
+  if (["up", "reset"].includes(mMode) && pw.length < 8) { err.textContent = "Your password needs at least 8 characters."; return; }
+  if (mMode === "in" && !pw) { err.textContent = "Please enter your password."; return; }
+  lastEmail = em || lastEmail;
+  go.disabled = true;
+  try {
+    if (mMode === "in") {
+      await auth.signIn(em, pw);
+      closeAll(); await afterSignIn(); toast(`Welcome back, ${me ? me.username : ""}`);
+    } else if (mMode === "forgot") {
+      await auth.resetPassword(em);
+      openM("check", `If there's an account for <b>${esc(em)}</b>, we've sent a link to reset your password.`);
+    } else if (mMode === "reset") {
+      await auth.updatePassword(pw);
+      closeAll(); toast("Your password has been changed");
+    } else if (mMode === "up") {
+      const n = $("uName").value.trim();
+      if (!/^[A-Za-z0-9_]{3,16}$/.test(n)) throw new Error("Usernames need 3 to 16 letters, numbers or underscores.");
+      if (!$("uAge").checked) throw new Error("You need to be 13 or older to create an account. You can still play as a guest.");
+      if (!$("uTerms").checked) throw new Error("Please agree to the Terms of use to create an account.");
+      if (!(await rpc("username_available", { p_username: n }))) throw new Error("That username is taken or not allowed. Please try another.");
+      const r = await auth.signUp(em, pw, { username: n, avatar: pickAv, country: $("uCountry").value, age_ok: true });
+      if (r.signedIn) { closeAll(); await afterSignIn(); toast(`Welcome to Fidelio, ${n}`); }
+      else openM("check", `We've sent a confirmation link to <b>${esc(em)}</b>. Click it to finish creating your account.${local.get("pending", null) ? " Your last score will be saved when you do." : ""}<br><button type="button" class="link" data-resend style="padding:0;min-height:32px">Didn't get it? Send again</button>`);
+    }
+  } catch (ex) {
+    err.textContent = ex.message;
+    if (/confirm your email/i.test(ex.message)) err.innerHTML = `${esc(ex.message)} <button type="button" class="link" data-resend style="padding:0;min-height:0">Send the link again</button>`;
+  } finally { go.disabled = false; }
+};
+
+async function afterSignIn() {
+  try { me = await rpc("my_profile"); } catch (e) { me = null; }
+  if (me && me.banned) { toast("This account has been suspended."); }
+  refreshAll();
+  if (me) { await claimPending(); if (!$("end").classList.contains("hide")) renderCta(); }
+}
+function refreshAll() { renderHdr(); loadBoard(); loadFriends(); if (pending && !$("end").classList.contains("hide")) renderCta(); }
+auth.onChange(signed => { if (!signed && me) { me = null; refreshAll(); } });
+setInterval(() => { if (me && document.visibilityState === "visible") loadFriends(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (me && document.visibilityState === "visible") loadFriends(); });
+
+/* ---------- legal pages (drafts) ---------- */
+const DRAFT = `<div class="draft"><b>Draft.</b> Have a solicitor check this before launch.</div>`;
+const CONTACT = `<p>Owner: Sam<br>Email: <a href="mailto:primusinterparess@yahoo.com">primusinterparess@yahoo.com</a></p>`;
+const LEGAL = {
+  terms: `<h1>Terms of use</h1><p style="color:var(--mute)">Last updated 5 December 2026</p>${DRAFT}
+<h2>1. About Fidelio</h2><p>Fidelio is a free online game where you name as many films as you can before the timer runs out. It is run by the owner named at the end of these terms. By using Fidelio you agree to these terms.</p>
+<h2>2. Who can use Fidelio</h2><p>Anyone can play as a guest. You must be 13 or older to create an account.</p>
+<h2>3. Your account</h2><p>Keep your password safe and don't share your account. You're responsible for what happens on it. You can delete your account at any time from your profile.</p>
+<h2>4. Usernames and behaviour</h2><p>Usernames must not be offensive, hateful, sexual, or pretend to be someone else. Don't cheat, use bots or scripts, fake scores, or try to break or overload the site. You can report a player from their profile.</p>
+<h2>5. Scores and leaderboards</h2><p>We may remove scores that look fake, reset leaderboards, or change how scoring works to keep the game fair.</p>
+<h2>6. Our rights</h2><p>We can rename or remove usernames, delete scores, or suspend accounts if they break these terms. We may change, pause or stop Fidelio at any time.</p>
+<h2>7. Film data</h2><p>Film information comes from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Film titles and other film material belong to their owners.</p>
+<h2>8. Liability</h2><p>Fidelio is provided free and as it is. We try to keep it working and accurate but can't promise it will always be available or error free. Nothing in these terms limits rights you have by law.</p>
+<h2>9. Changes</h2><p>We may update these terms. If the changes are important we'll tell account holders before they apply.</p>
+<h2>10. Law</h2><p>These terms are governed by the law of England and Wales.</p>
+<h2>11. Contact</h2>${CONTACT}`,
+  privacy: `<h1>Privacy policy</h1><p style="color:var(--mute)">Last updated 5 December 2026</p>${DRAFT}
+<h2>Who we are</h2><p>Fidelio is run by the owner named below, who is responsible for your personal data.</p>
+<h2>Playing as a guest</h2><p>If you play without an account, we save your game, meaning the answers you type and your score, so the server can check your answers. It isn't linked to you and we delete it after two days. If you create an account within a day of playing, we can add that game to your account.</p>
+<h2>What we collect if you make an account</h2><ul><li>Your email address and a securely scrambled version of your password</li><li>Your username, avatar and country</li><li>Your games, scores and the films you named</li><li>Your friends and friend requests</li><li>Reports you send about other players</li><li>When you agreed to our terms</li></ul><p>We don't ask for your name, birthday or exact location, and we never sell your data.</p>
+<h2>Why we use it</h2><ul><li>To run your account and the game. The legal basis is that it's needed to provide the service you asked for.</li><li>To keep the game fair and safe, such as stopping cheating and offensive usernames. The legal basis is our legitimate interest in running a fair game.</li></ul>
+<h2>Who can see it</h2><p>Your username, avatar and scores appear on leaderboards. Your country is hidden from other players unless you choose to show it, though friends can always see it. Friends can see your stats and leaderboard places. Your email is never shown to other players.</p>
+<h2>Who we share it with</h2><p>Only the companies that run the site for us: Supabase, which stores the database and accounts, and Vercel, which hosts the website. Like most websites, they may process technical details such as IP addresses to keep the service running and secure. Where data is handled outside the UK, they use approved legal safeguards.</p>
+<h2>How long we keep it</h2><p>We keep your data while your account exists. When you delete your account, we delete your account, games, scores and friends straight away, apart from anything we must keep by law.</p>
+<h2>Your rights</h2><p>You can ask to see, correct, delete or move your data, or object to how we use it. You can copy your data or delete your account from your profile at any time. For anything else, contact us using the details below.</p>
+<h2>Children</h2><p>You must be 13 or older to make an account. We design Fidelio with young players in mind and keep the most private settings on by default.</p>
+<h2>Security</h2><p>We use secure connections and never store passwords in plain text. If a data breach puts you at risk, we'll tell you and the Information Commissioner's Office.</p>
+<h2>Complaints</h2><p>If you're unhappy with how we use your data, please contact us first. You can also complain to the Information Commissioner's Office at ico.org.uk.</p>
+<h2>Contact</h2>${CONTACT}`,
+  cookies: `<h1>Cookies</h1><p style="color:var(--mute)">Last updated 5 December 2026</p>${DRAFT}
+<h2>What we store on your device</h2><p>Fidelio only stores what it needs to work:</p><ul><li>Keeping you signed in</li><li>Remembering a guest game for a day so it can be added to a new account</li></ul><p>These are essential, so we don't need to ask first.</p>
+<h2>What we don't use</h2><p>We don't use advertising cookies, tracking cookies or third party analytics.</p>
+<h2>Changes</h2><p>If we ever add advertising, we will ask for your permission first and update this page.</p>`,
+};
+const openLegal = k => { if (!LEGAL[k]) return; closeAll(); clearInterval(tick); if (game) game.over = true; $("legalBody").innerHTML = LEGAL[k]; show("legal"); window.scrollTo(0, 0); };
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-legal]");
+  if (a) { e.preventDefault(); try { history.pushState(null, "", "#" + a.dataset.legal); } catch (x) {} openLegal(a.dataset.legal); }
+});
+$("legalBack").onclick = () => { try { history.replaceState(null, "", location.pathname + location.search); } catch (x) {} show("home"); loadBoard(); };
+window.addEventListener("hashchange", () => { const k = location.hash.slice(1); if (LEGAL[k]) openLegal(k); });
+
+/* ---------- start up ---------- */
+(async () => {
+  $("setup").classList.toggle("hide", configured);
+  renderTimes(); renderHdr();
+  const redirect = configured ? auth.readRedirect() : null;
+  if (configured && auth.signedIn) await afterSignIn(); else loadBoard();
+  if (redirect && redirect.error) toast(redirect.error);
+  else if (redirect && redirect.type === "recovery") openM("reset");
+  else if (redirect && redirect.type === "signup") toast(`Your email is confirmed. Welcome to Fidelio${me ? ", " + me.username : ""}!`);
+  const k = location.hash.slice(1);
+  if (LEGAL[k]) openLegal(k);
+})();

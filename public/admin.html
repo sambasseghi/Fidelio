@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Fidelio admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf7f2,#150c11);--card:light-dark(#fff,#21141b);--ink:light-dark(#1d1418,#f4ece6);--mute:light-dark(#6f6267,#b3a3a9);--line:light-dark(#ecdfd6,#3a2730);--red:light-dark(#b3123a,#ff4f74);--soft:light-dark(#f6ece5,#2b1a22);--ok:light-dark(#16794a,#5fd39a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.wrap{max-width:1000px;margin:0 auto;padding:20px 18px 60px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font:400 34px/1 "DM Serif Display",Georgia,serif;margin:0}
+h1 span{color:var(--red)}
+h2{font-size:18px;margin:0 0 12px}
+.btn{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-weight:600;cursor:pointer}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff}
+.btn.sm{min-height:34px;padding:0 10px;font-size:13px}
+.btn.danger{color:var(--red);border-color:var(--red)}
+.link{background:none;border:0;color:var(--red);font-weight:600;cursor:pointer;padding:0}
+input,select,textarea{min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px}
+textarea{padding:10px;min-height:70px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;background:var(--soft);padding:4px;border-radius:12px;margin:20px 0}
+.tabs button{border:0;background:none;border-radius:9px;min-height:38px;padding:0 14px;font-weight:600;color:var(--mute);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.stat b{display:block;font-size:30px;line-height:1.1}
+.stat span{color:var(--mute);font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row input{flex:1;min-width:180px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:600}
+.scroll{overflow-x:auto}
+.pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 8px;border:1px solid currentColor}
+.pill.red{color:var(--red)}.pill.ok{color:var(--ok)}
+.mute{color:var(--mute)}
+.names{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.name{background:var(--soft);border-radius:999px;padding:2px 10px;font-size:13px}
+.name.admin{background:color-mix(in srgb,var(--red) 15%,transparent)}
+.hide{display:none!important}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;z-index:9;max-width:90vw}
+.box{max-width:380px;margin:60px auto}
+.box label{display:block;font-weight:600;margin:12px 0 4px}
+.box input{width:100%}
+.err{color:var(--red);min-height:20px;margin-top:8px}
+.confirm{background:var(--soft);border-radius:12px;padding:12px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Fidelio<span>.</span> admin</h1><div class="row"><a class="btn" href="./" style="display:inline-flex;align-items:center;text-decoration:none">Back to the game</a><button class="btn hide" id="out">Sign out</button></div></header>
+
+  <form class="box card hide" id="login">
+    <h2>Admin sign in</h2>
+    <label for="em">Email</label><input id="em" type="email" autocomplete="email">
+    <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">
+    <div class="err" id="lerr"></div>
+    <button class="btn primary" style="width:100%">Sign in</button>
+  </form>
+
+  <div class="box card hide" id="denied"><h2>Admins only</h2><p class="mute">This account isn't an admin. The README explains how to make yourself one.</p></div>
+
+  <div id="app" class="hide">
+    <nav class="tabs" role="group" aria-label="Sections">
+      <button data-t="overview" aria-pressed="true">Overview</button>
+      <button data-t="reports" aria-pressed="false">Reports</button>
+      <button data-t="players" aria-pressed="false">Players</button>
+      <button data-t="films" aria-pressed="false">Films</button>
+      <button data-t="boards" aria-pressed="false">Leaderboards</button>
+    </nav>
+
+    <section id="t-overview"><div class="stats" id="stats"></div></section>
+
+    <section id="t-reports" class="hide">
+      <div class="row" style="margin-bottom:12px"><select id="rstatus" aria-label="Report status"><option value="open">Open</option><option value="resolved">Resolved</option><option value="dismissed">Dismissed</option><option value="">All</option></select></div>
+      <div id="reports"></div>
+    </section>
+
+    <section id="t-players" class="hide">
+      <form class="row card" id="pform"><input id="pq" placeholder="Search by username or email" aria-label="Search players"><button class="btn primary">Search</button></form>
+      <div id="players"></div>
+    </section>
+
+    <section id="t-films" class="hide">
+      <div class="card"><h2>Test an answer</h2><form class="row" id="tform"><input id="tq" placeholder="Type an answer, like godfather 2" aria-label="Answer to test"><button class="btn primary">Test</button></form><p id="tres" class="mute" style="margin:10px 0 0"></p></div>
+      <form class="row card" id="fform"><input id="fq" placeholder="Search films by title or TMDB id" aria-label="Search films"><button class="btn primary">Search</button></form>
+      <div id="films"></div>
+    </section>
+
+    <section id="t-boards" class="hide">
+      <div class="card"><h2>Reset a leaderboard</h2><p class="mute" style="margin-top:0">Deletes every best score for that round length. Games already played stay in the database. This can't be undone.</p>
+        <div class="row"><select id="bmode" aria-label="Round length"><option value="1">1 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option></select><button class="btn danger" id="breset">Reset this board</button></div>
+        <div id="bconfirm"></div>
+      </div>
+    </section>
+  </div>
+</div>
+<div class="toast hide" id="toast" role="status"></div>
+<script src="config.js"></script>
+<script type="module" src="admin.js"></script>
+</body>
+</html>
