@@ -3,6 +3,6 @@
 // Find them in Supabase under Project Settings, then API Keys.
 // Use the Publishable key, which starts with sb_publishable_. Never put the secret key here.
 window.FIDELIO_CONFIG = {
-  supabaseUrl: "https://YOUR-PROJECT-ID.supabase.co",
+  supabaseUrl: "https://rkarfjeojpdxkryzzarg.supabase.co",
   supabasePublishableKey: "YOUR-PUBLISHABLE-KEY",
 };
