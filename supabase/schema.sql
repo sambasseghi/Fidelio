@@ -141,6 +141,9 @@ alter table public.friendships     enable row level security;
 alter table public.reports         enable row level security;
 revoke all on all tables in schema public from anon, authenticated;
 revoke all on all sequences in schema public from anon, authenticated;
+-- The weekly film sync uses the secret key, which acts as service_role.
+grant select, insert, update, delete on public.films, public.film_names to service_role;
+grant usage, select on all sequences in schema public to service_role;
 
 -- ---------------------------------------------------------------------
 -- Helpers
