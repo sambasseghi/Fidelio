@@ -34,7 +34,7 @@ const SET_DEFAULTS = { music: .3, fx: .8, cd: .8, countdown: true, posters: true
 const S = Object.assign({}, SET_DEFAULTS, local.get("settings", {}));
 const saveSettings = () => local.set("settings", S);
 if (S.calm) document.documentElement.classList.add("calm");
-let mode = S.remember ? (local.get("mode", 5)) : 5, scope = "global", open = false;
+let mode = S.remember ? (local.get("mode", 1)) : 1, scope = "global", open = false;
 let fr = { friends: [], incoming: [], outgoing: [] };
 
 /* ---------- header and time pills ---------- */
@@ -761,7 +761,7 @@ function openSettings() {
     ${sw("sCount", S.countdown, "Countdown warning", "The timer turns red and the heartbeat plays when time is running low")}
     ${sw("sPost", S.posters, "Show film posters", "The poster of each correct answer appears under the box")}
     ${sw("sFacts", S.facts, "Film fact after each game")}
-    ${sw("sRem", S.remember, "Remember my round length", "Otherwise every visit starts on 5 minutes")}
+    ${sw("sRem", S.remember, "Remember my round length", "Otherwise every visit starts on 1 minute")}
     <h3>Display</h3>
     ${sw("sCalm", S.calm, "Reduce animations", "Turns off the flicker, chasing bulbs and moving effects. The page will refresh.")}
     <div class="mact"><button class="btn" id="sReset">Reset to default</button><button class="btn primary" data-close>Done</button></div>`;
