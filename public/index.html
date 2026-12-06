@@ -181,6 +181,22 @@ html.fx .play:hover::after{transform:translateX(120%)}
   <div class="gfoot"><span class="note" style="margin:0" id="filmCount"></span><div style="display:flex;gap:8px"><button class="btn" id="sndBtn" aria-label="Sound"></button><button class="btn" id="endBtn">End game</button></div></div>
 </main>
 
+<!-- VERSUS -->
+<main id="duel" class="hide">
+  <div class="dhead" id="dHead"></div>
+  <div id="dPlay">
+    <div class="dcount hide" id="dCount" aria-live="polite">3</div>
+    <p class="dturn" id="dTurn"></p>
+    <div class="gtop"><div class="timer" id="dTimer">0:00</div><div class="count dscore" id="dScore"></div></div>
+    <div class="bar"><i id="dBar"></i></div>
+    <form class="guess" id="dForm"><input id="dIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Start typing a film" aria-label="Film title"><button class="btn primary">Add</button></form>
+    <div class="fb" id="dFb" aria-live="polite"></div>
+    <div class="chips" id="dChips"></div>
+    <div class="gfoot"><span class="note" style="margin:0" id="dNote"></span><button class="btn" id="dLeave">Leave game</button></div>
+  </div>
+  <div id="dRes" class="hide"></div>
+</main>
+
 <!-- END -->
 <style>
 .res{text-align:center;padding:24px 0 6px}
@@ -300,6 +316,8 @@ html.fx .play:hover::after{transform:translateX(120%)}
 <div class="ov hide" id="frOv"><div class="modal" id="frBox"></div></div>
 <div class="ov hide" id="pfOv"><div class="modal" id="pfBox"></div></div>
 <div class="ov hide" id="filmOv"><div class="modal wide" id="filmBox" role="dialog" aria-label="Film details"></div></div>
+<div class="ov hide" id="vsOv"><div class="modal" id="vsBox" role="dialog" aria-label="Challenge a friend"></div></div>
+<div class="vsinvites hide" id="vsInvites" aria-live="polite"></div>
 <div class="ov hide" id="setOv"><div class="modal" id="setBox" role="dialog" aria-label="Settings"></div></div>
 <div class="toast hide" id="toast" role="status"></div>
 
