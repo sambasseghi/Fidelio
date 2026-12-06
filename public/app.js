@@ -689,6 +689,19 @@ const posterTile = f => {
   return `<figure class="poster" tabindex="0" data-film="${f.id}" title="${meta} · ${times}">${art}<figcaption><b>${esc(f.title)}</b>${f.year ? `<span>${f.year}</span>` : ""}<span>${times}</span></figcaption></figure>`;
 };
 // Opening a poster: a bigger poster with what the film is about, its age rating and its average rating.
+// A fact for the back of the card. Hand picked for the big films, otherwise worked out from the data.
+function filmFact(f) {
+  if (f.fact) return f.fact;
+  const out = [];
+  if (f.named > 0) out.push(`Fidelio players have named ${f.title} ${f.named === 1 ? "once" : f.named.toLocaleString() + " times"} so far.`);
+  if (f.votes_pct >= 50) out.push(`It has more ratings on TMDB than ${f.votes_pct}% of the films in Fidelio.`);
+  else if (f.year) out.push(`It's one of the lesser known films in Fidelio, so naming it is a proper deep cut.`);
+  if (f.year && f.year_rank && f.year_rank <= 25) out.push(`It's the ${ordinal(f.year_rank)} most rated film from ${f.year} on TMDB.`);
+  if (f.runtime >= 150) out.push(`At ${Math.floor(f.runtime / 60)} hours ${f.runtime % 60} minutes, it's longer than most films.`);
+  else if (f.runtime && f.runtime <= 85) out.push(`At just ${f.runtime} minutes, it's shorter than most feature films.`);
+  return out.slice(0, 2).join(" ") || `${f.title} is one of more than 47,000 films you can name in Fidelio.`;
+}
+const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
 async function openFilm(id, img) {
   if (!id) return;
   const box = $("filmBox");
@@ -700,10 +713,16 @@ async function openFilm(id, img) {
   const bits = [f.year, f.runtime ? `${Math.floor(f.runtime / 60) ? Math.floor(f.runtime / 60) + "h " : ""}${f.runtime % 60}m` : null].filter(Boolean).join(" · ");
   const stars = f.rating != null ? `<span class="fdr" title="Average rating on TMDB"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.3l-5.9 3.2 1.3-6.5L2.5 9.4l6.6-.8z"/></svg>${Number(f.rating).toFixed(1)}<small>/10</small></span>` : "";
   const cert = f.cert ? `<span class="fdc" title="Age rating">${esc(f.cert)}</span>` : "";
-  box.querySelector(".fdp").innerHTML = f.poster ? `<img src="https://image.tmdb.org/t/p/w500${esc(f.poster)}" alt="Poster for ${esc(f.title)}">` : `<span class="noposter">${esc(f.title)}</span>`;
+  // the poster is a card: tap it to flip it over and read a fact about the film
+  const front = f.poster ? `<img src="https://image.tmdb.org/t/p/w500${esc(f.poster)}" alt="Poster for ${esc(f.title)}">` : `<span class="noposter">${esc(f.title)}</span>`;
+  box.querySelector(".fdp").innerHTML = `<button class="flip" type="button" aria-pressed="false" aria-label="Flip the poster for a fact about ${esc(f.title)}"><span class="flip-in"><span class="flip-front">${front}</span><span class="flip-back"><span class="fb-k">${f.fact ? "Behind the scenes" : "Did you know?"}</span><span class="fb-t">${esc(filmFact(f))}</span><span class="fb-s">Tap to flip back</span></span></span></button><p class="flip-hint">Tap the poster to flip it</p>`;
   box.querySelector(".fdt").innerHTML = `<h2>${esc(f.title)}</h2>${bits ? `<p class="fdm">${esc(bits)}</p>` : ""}${stars || cert ? `<div class="fdb">${cert}${stars}</div>` : ""}<p class="fdo">${f.overview ? esc(f.overview) : "No summary available yet."}</p><p class="fds">Details from TMDB</p>`;
 }
-$("filmOv").addEventListener("click", e => { if (e.target === $("filmOv") || e.target.closest("[data-fclose]")) $("filmOv").classList.add("hide"); });
+$("filmOv").addEventListener("click", e => {
+  if (e.target === $("filmOv") || e.target.closest("[data-fclose]")) { $("filmOv").classList.add("hide"); return; }
+  const fl = e.target.closest(".flip");
+  if (fl) { const on = fl.getAttribute("aria-pressed") !== "true"; fl.setAttribute("aria-pressed", on); sfx.ticket(); }
+});
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("filmOv").classList.contains("hide")) { e.stopImmediatePropagation(); $("filmOv").classList.add("hide"); } }, true);
 $("pfBox").addEventListener("keydown", e => { const tile = e.target.closest && e.target.closest(".poster"); if (tile && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openFilm(+tile.dataset.film, tile.querySelector("img")); } });
 async function loadFilms(reset) {

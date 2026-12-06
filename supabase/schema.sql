@@ -213,10 +213,25 @@ alter table public.films add column if not exists rating numeric(3,1);
 alter table public.films add column if not exists cert text;
 alter table public.films add column if not exists runtime int;
 
+-- Hand picked behind the scenes facts for well known films, shown on the back of the poster card.
+create table if not exists public.film_facts (
+  film_id bigint primary key references public.films(id) on delete cascade,
+  fact text not null
+);
+alter table public.film_facts enable row level security;
+revoke all on public.film_facts from anon, authenticated;
+
 create or replace function public.film_details(p_id bigint) returns json
 language sql stable security definer set search_path = public
-as $$ select json_build_object('id', id, 'title', title, 'year', year, 'poster', poster,
-  'overview', overview, 'rating', rating, 'cert', cert, 'runtime', runtime) from films where id = p_id $$;
+as $$
+  select json_build_object('id', f.id, 'title', f.title, 'year', f.year, 'poster', f.poster,
+    'overview', f.overview, 'rating', f.rating, 'cert', f.cert, 'runtime', f.runtime,
+    'fact', (select fact from film_facts where film_id = f.id),
+    'votes_pct', (select round(100.0 * count(*) filter (where o.votes < f.votes) / greatest(count(*), 1)) from films o),
+    'year_rank', (select count(*) + 1 from films o where o.year = f.year and o.votes > f.votes),
+    'named', (select count(*) from games g where f.id = any (g.found_ids)))
+  from films f where f.id = p_id
+$$;
 
 -- Poster for one film, shown under the box after a correct answer.
 create or replace function public.film_poster(p_id bigint) returns text
