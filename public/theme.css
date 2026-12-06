@@ -286,3 +286,9 @@ html.calm .flip-in { transition: none !important; }
 #dIn:disabled { opacity: .55; }
 .dturn { background: none !important; text-align: center !important; padding: 0 !important; }
 #dLeave { white-space: nowrap; flex: none; }
+
+/* New personal best */
+.res .pb { display: inline-block; margin: 10px auto 0; padding: 6px 14px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14px; color: #241309; background: linear-gradient(180deg, #ffe59a, #f2b84b); box-shadow: 0 0 22px rgba(255, 190, 90, .5); animation: pbpop .6s cubic-bezier(.3, 1.6, .5, 1) both .45s; }
+.res .pb b { font-weight: 700; }
+@keyframes pbpop { from { transform: scale(.4); opacity: 0; } }
+.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 30; }

@@ -268,6 +268,21 @@ const sfx = {
       tone(ctx, { f, at: .16 + i * .055, dur: .22, gain: .045 - i * .008 });
     });
   },
+  // New personal best: a short original fanfare. Three quick pickup notes, a rising run,
+  // then a big warm chord with a sparkle on top.
+  best() {
+    streak = 0;
+    const ctx = audio(); if (!ctx) return;
+    const brass = (f, at, dur, gain) => {
+      tone(ctx, { f, at, dur, gain, type: "triangle", attack: .012 });
+      tone(ctx, { f: f * 2, at, dur: dur * .7, gain: gain * .25, type: "sine", attack: .02 });
+    };
+    [[392, 0], [392, .12], [392, .24]].forEach(([f, at]) => brass(f, at, .1, .08));
+    [[523.25, .4], [659.25, .52], [783.99, .64]].forEach(([f, at]) => brass(f, at, .16, .09));
+    [523.25, 659.25, 783.99, 1046.5].forEach(f => brass(f, .82, 1.3, .07));
+    tone(ctx, { f: 130.81, f2: 128, at: .82, dur: 1.2, gain: .12, attack: .01 });
+    [2093, 2637, 3136, 2637, 3520].forEach((f, i) => tone(ctx, { f, at: .9 + i * .09, dur: .25, gain: .02 }));
+  },
   // Running out of time: a heartbeat each second with a soft tick on top.
   // It gets a little louder and higher as time runs down, and doubles up in the last five seconds.
   pulse(left, total) {
@@ -495,9 +510,43 @@ async function finish(timeUp) {
   $("endChips").innerHTML = r.films && r.films.length ? r.films.map(t => `<span class="chip">${esc(t)}</span>`).join("") : `<span class="note">No films this time.</span>`;
   $("breakCard").classList.toggle("hide", played < 45 * 60000);
   if (!me && r.score > 0) local.set("pending", { id: g.id, at: Date.now() });
+  // new personal best: the server knows for accounts, guests are tracked in this browser
+  let pb = !!r.new_best, oldBest = r.prev_best;
+  if (!r.saved && r.score > 0) {
+    const key = "best_" + g.mode, prev = local.get(key, null);
+    if (prev === null || r.score > prev) local.set(key, r.score);
+    pb = prev !== null && r.score > prev; oldBest = prev;
+  }
+  $("endPb").classList.toggle("hide", !pb);
+  if (pb) $("endPb").innerHTML = `<b>New personal best!</b> Your old best was ${oldBest}.`;
   renderCta();
   show("end");
   fire("fid:end", r.score);
+  if (pb) setTimeout(() => { sfx.best(); confetti(); }, 450);
+}
+// Confetti from both sides of the screen in cinema colours. Skipped when animations are reduced.
+function confetti() {
+  if (S.calm || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const c = document.createElement("canvas"), x = c.getContext("2d"), dpr = Math.min(2, devicePixelRatio || 1);
+  c.className = "confetti"; document.body.appendChild(c);
+  const W = innerWidth, H = innerHeight; c.width = W * dpr; c.height = H * dpr; x.scale(dpr, dpr);
+  const cols = ["#ffd98a", "#f2b84b", "#c8202e", "#f1e2bf", "#ff5634", "#c9a25a"], bits = [];
+  for (let i = 0; i < 160; i++) {
+    const left = i % 2 === 0, a = (left ? -60 : -120) * Math.PI / 180 + (Math.random() - .5) * .9, v = 9 + Math.random() * 9;
+    bits.push({ x: left ? -10 : W + 10, y: H * .75, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: Math.random() * Math.PI, vr: (Math.random() - .5) * .3,
+      w: 6 + Math.random() * 6, h: 3 + Math.random() * 5, c: cols[i % cols.length], t: Math.random() * 10 });
+  }
+  const t0 = performance.now();
+  (function frame(now) {
+    const age = now - t0; x.clearRect(0, 0, W, H);
+    for (const b of bits) {
+      b.vy += .28; b.vx *= .985; b.vy *= .985; b.x += b.vx; b.y += b.vy; b.r += b.vr; b.t += .15;
+      x.save(); x.globalAlpha = Math.max(0, 1 - Math.max(0, age - 2600) / 900);
+      x.translate(b.x, b.y); x.rotate(b.r); x.scale(1, Math.cos(b.t));
+      x.fillStyle = b.c; x.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); x.restore();
+    }
+    if (age < 3500) requestAnimationFrame(frame); else c.remove();
+  })(t0);
 }
 function showFact() {
   const all = window.FID_FACTS || [], el = $("endFact");

@@ -491,7 +491,7 @@ end $$;
 create or replace function public.finish_game(p_game uuid) returns json
 language plpgsql volatile security definer set search_path = public
 as $$
-declare g games; rk bigint; tot bigint; best int;
+declare g games; rk bigint; tot bigint; best int; prev int; isnew boolean := false;
 begin
   select * into g from games where id = p_game for update;
   if not found then raise exception 'Game not found.'; end if;
@@ -500,14 +500,17 @@ begin
     update games set finished_at = least(now(), ends_at) where id = g.id returning * into g;
   end if;
   if g.user_id is not null and not exists (select 1 from profiles where id = g.user_id and banned) then
+    select score into prev from best_scores where user_id = g.user_id and mode = g.mode and game_id is distinct from g.id;
     perform public.fid_save_best(g.user_id, g);
-    select score into best from best_scores where user_id = g.user_id and mode = g.mode;
+    select score, game_id = g.id into best, isnew from best_scores where user_id = g.user_id and mode = g.mode;
     select x.rank, x.total into rk, tot from public.fid_rank(g.user_id, g.mode, null) x;
   end if;
   return json_build_object('score', g.score, 'mode', g.mode, 'saved', g.user_id is not null,
     'films', (select coalesce(json_agg(f.title order by x.ord), '[]'::json)
               from unnest(g.found_ids) with ordinality x(fid, ord) join films f on f.id = x.fid),
-    'best', best, 'rank', rk, 'total', tot);
+    'best', best, 'rank', rk, 'total', tot,
+    -- a new personal best that beats an earlier one, so the site can celebrate
+    'new_best', coalesce(isnew, false) and prev is not null, 'prev_best', prev);
 end $$;
 
 -- After signing up, a guest can put the game they just played on the board.
