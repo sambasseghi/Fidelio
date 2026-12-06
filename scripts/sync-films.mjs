@@ -159,6 +159,7 @@ async function main() {
       release_date: d.release_date || null,
       year: d.release_date ? Number(d.release_date.slice(0, 4)) : null,
       votes: d.vote_count || 0,
+      poster: d.poster_path || null,
       collection: d.belongs_to_collection?.name || null,
       alt_titles: (d.alternative_titles?.titles || [])
         .filter(t => ["GB", "US"].includes(t.iso_3166_1))
@@ -169,7 +170,7 @@ async function main() {
   const names = buildNames(films);
   console.log(`Saving ${films.length} films and ${names.length} names to Supabase…`);
   const now = new Date().toISOString();
-  await supabase("films", films.map(f => ({ id: f.id, title: f.title, year: f.year, votes: f.votes, updated_at: now })), "resolution=merge-duplicates");
+  await supabase("films", films.map(f => ({ id: f.id, title: f.title, year: f.year, votes: f.votes, poster: f.poster, updated_at: now })), "resolution=merge-duplicates");
   await supabase("film_names", names.map(n => ({ ...n, source: "tmdb" })), "resolution=ignore-duplicates", "film_id,name");
   console.log("Updating the film index the site downloads…");
   const res = await fetch(`${SUPABASE_URL.trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "")}/rest/v1/rpc/refresh_film_index`, {

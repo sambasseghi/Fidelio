@@ -463,6 +463,8 @@ async function openProfile(name) {
         ? `<tr><td>${s.mode} min</td><td><b>${s.score}</b></td><td>#${Number(s.rank).toLocaleString()} <span style="color:var(--mute)">of ${Number(s.total).toLocaleString()}</span></td><td>#${Number(s.country_rank).toLocaleString()}</td></tr>`
         : `<tr><td>${s.mode} min</td><td colspan="3" style="color:var(--mute);text-align:left">Not played yet</td></tr>`).join("")
       + `</tbody></table>`;
+    body += `<div class="films-head"><h3 style="margin:0">Films guessed</h3><select id="fsort" aria-label="Sort films"><option value="recent">Recently guessed</option><option value="most">Most guessed</option><option value="az">A to Z</option><option value="old">First guessed</option></select></div>`
+      + `<p class="films-prog" id="fprog"></p><div class="films-bar"><i id="fbar"></i></div><div class="posters" id="posters"></div><button class="btn hide" id="fmore" style="width:100%;margin-top:10px">Show more</button>`;
     if (p.is_friend) body += `<p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report</button> <button class="link" data-rm>Remove friend</button></p><div id="repBox"></div>`;
     if (p.is_me) body += `<h3>Privacy</h3><label class="chk"><input type="checkbox" id="showC" ${p.show_country ? "checked" : ""}> <span>Show my country on leaderboards<br><small style="color:var(--mute)">Off by default. Country boards still count you either way. Friends can always see it.</small></span></label>`
       + `<h3>Your data</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-copy>Copy my data</button><button class="btn danger" data-del>Delete account</button></div><div id="delBox"></div>`;
@@ -472,10 +474,47 @@ async function openProfile(name) {
     body = `<div class="lock"><p style="margin:0 0 12px">Become friends to see ${esc(p.username)}'s stats and leaderboard places.</p>${p.request_received ? `<button class="btn primary" data-pacc>Accept friend request</button>` : p.request_sent ? `<button class="btn" disabled>Request sent</button>` : `<button class="btn primary" data-padd>Send friend request</button>`}</div><p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report player</button></p><div id="repBox"></div>`;
   }
   b.innerHTML = `<div class="pfh">${avHtml(p.avatar, "av lg")}<div><h2 style="margin:0">${esc(p.username)}${p.is_me ? " (you)" : ""}</h2><span style="color:var(--mute)">${esc(p.country || "Country hidden")}${p.is_friend ? ` · <span style="color:var(--blue);font-weight:600">Friend</span>` : ""}</span></div></div>${body}<div class="mact"><button class="btn" data-close>Close</button></div>`;
+  b.classList.toggle("wide", !!p.stats);
   closeAll(); $("pfOv").classList.remove("hide");
+  if (p.stats) { filmsState = { name: p.username, sort: "recent", offset: 0, total: 0 }; loadFilms(true); }
 }
+
+/* Films guessed: a poster wall of every film the player has named, like a film diary. */
+const POSTER = "https://image.tmdb.org/t/p/w185";
+let filmsState = null;
+const posterTile = f => {
+  const meta = `${esc(f.title)}${f.year ? ` (${f.year})` : ""}`;
+  const times = f.times > 1 ? `Guessed ${f.times} times` : "Guessed once";
+  const art = f.poster
+    ? `<img src="${POSTER}${esc(f.poster)}" alt="${meta}" loading="lazy" decoding="async">`
+    : `<span class="noposter">${esc(f.title)}</span>`;
+  return `<figure class="poster" tabindex="0" title="${meta} · ${times}">${art}<figcaption><b>${esc(f.title)}</b>${f.year ? `<span>${f.year}</span>` : ""}<span>${times}</span></figcaption></figure>`;
+};
+async function loadFilms(reset) {
+  const st = filmsState; if (!st) return;
+  if (reset) { st.offset = 0; $("posters").innerHTML = `<p class="note" style="grid-column:1/-1">Loading films…</p>`; }
+  try {
+    const r = await rpc("profile_films", { p_username: st.name, p_sort: st.sort, p_offset: st.offset, p_limit: 60 });
+    if (filmsState !== st) return;
+    st.total = r.total;
+    const pct = r.all_films ? (r.total / r.all_films * 100) : 0;
+    $("fprog").textContent = `${Number(r.total).toLocaleString()} of ${Number(r.all_films).toLocaleString()} films · ${pct < 1 && r.total ? pct.toFixed(1) : Math.round(pct)}%`;
+    $("fbar").style.width = Math.max(r.total ? 1 : 0, pct) + "%";
+    const html = r.films.map(posterTile).join("");
+    if (reset) $("posters").innerHTML = html || `<p class="note" style="grid-column:1/-1;text-align:left">No films yet. Every film named in a round shows up here.</p>`;
+    else $("posters").insertAdjacentHTML("beforeend", html);
+    st.offset += r.films.length;
+    $("fmore").classList.toggle("hide", st.offset >= r.total);
+  } catch (e) { $("posters").innerHTML = `<p class="note" style="grid-column:1/-1">${esc(e.message)}</p>`; }
+}
+$("pfBox").addEventListener("change", e => {
+  if (e.target.id === "fsort" && filmsState) { filmsState.sort = e.target.value; loadFilms(true); }
+});
 $("pfBox").addEventListener("click", async e => {
   const t = e.target, n = $("pfBox").dataset.name;
+  if (t.id === "fmore") { loadFilms(false); return; }
+  const tile = t.closest(".poster");
+  if (tile) { document.querySelectorAll(".poster.on").forEach(x => x !== tile && x.classList.remove("on")); tile.classList.toggle("on"); return; }
   if (t.closest("[data-close]")) { closeAll(); return; }
   try {
     if (t.closest("[data-padd]")) { const r = await rpc("send_friend_request", { p_username: n }); toast(r === "accepted" ? `You and ${n} are now friends` : `Friend request sent to ${n}`); await loadFriends(); openProfile(n); loadBoard(); return; }

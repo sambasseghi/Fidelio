@@ -48,6 +48,7 @@ create table if not exists public.films (
   votes      int not null default 0,         -- TMDB vote count, used as popularity
   updated_at timestamptz not null default now()
 );
+alter table public.films add column if not exists poster text;   -- TMDB poster path, like /abc123.jpg
 
 -- Every name a film can be typed as. prio 0 = alias added by an admin,
 -- 1 = official title, 2 = other titles and short forms.
@@ -508,7 +509,7 @@ $$;
 create or replace function public.get_profile(p_username text) returns json
 language plpgsql stable security definer set search_path = public
 as $$
-declare me uuid := auth.uid(); p profiles; fr boolean; mine boolean; stats json;
+declare me uuid := auth.uid(); p profiles; fr boolean; mine boolean; stats json; nfilms bigint;
 begin
   select * into p from profiles where lower(username) = lower(btrim(p_username));
   if not found or (p.banned and p.id is distinct from me and not public.fid_is_admin()) then
@@ -523,6 +524,7 @@ begin
              'country_rank', (select rank from public.fid_rank(p.id, m, p.country))) order by m)
       into stats
     from unnest(array[1, 5, 10, 15, 20]) m left join best_scores bs on bs.user_id = p.id and bs.mode = m;
+    select count(distinct x) into nfilms from games g, unnest(g.found_ids) x where g.user_id = p.id;
   end if;
   return json_build_object('username', p.username, 'avatar', p.avatar,
     'country', case when p.show_country or mine or fr then p.country end,
@@ -530,7 +532,45 @@ begin
     'request_sent', exists (select 1 from friend_requests where from_id = me and to_id = p.id),
     'request_received', exists (select 1 from friend_requests where from_id = p.id and to_id = me),
     'show_country', case when mine then p.show_country end,
+    'films_found', nfilms,
     'stats', stats);
+end $$;
+
+-- Every film a player has ever named, for the films section of their profile.
+-- Only the player and their friends can see it.
+create or replace function public.profile_films(p_username text, p_sort text default 'recent', p_offset int default 0, p_limit int default 60)
+returns json language plpgsql stable security definer set search_path = public
+as $$
+declare me uuid := auth.uid(); p profiles;
+begin
+  select * into p from profiles where lower(username) = lower(btrim(p_username));
+  if not found then raise exception 'Player not found.'; end if;
+  if p.id is distinct from me and not public.fid_are_friends(p.id, me) then
+    raise exception 'Become friends to see their films.';
+  end if;
+  return (
+    with f as (
+      select x.fid, count(*) as times,
+             min(coalesce(g.finished_at, g.started_at)) as first_at,
+             max(coalesce(g.finished_at, g.started_at)) as last_at
+      from games g cross join unnest(g.found_ids) x(fid)
+      where g.user_id = p.id
+      group by x.fid
+    )
+    select json_build_object(
+      'total', (select count(*) from f),
+      'all_films', (select count(*) from films),
+      'films', (select coalesce(json_agg(s order by s.rn), '[]'::json) from (
+        select fl.id, fl.title, fl.year, fl.poster, f.times, f.first_at as first,
+               row_number() over (order by
+                 case when p_sort = 'az' then lower(fl.title) end,
+                 case when p_sort = 'most' then f.times end desc,
+                 case when p_sort = 'old' then f.first_at end,
+                 f.last_at desc, fl.id) as rn
+        from f join films fl on fl.id = f.fid
+        order by rn
+        offset greatest(p_offset, 0) limit least(greatest(p_limit, 1), 120)) s))
+  );
 end $$;
 
 create or replace function public.send_friend_request(p_username text) returns text
@@ -848,7 +888,8 @@ grant execute on function
   public.finish_game(uuid),
   public.leaderboard(int, text, int, int, text),
   public.leaderboard_meta(int, text),
-  public.get_profile(text)
+  public.get_profile(text),
+  public.profile_films(text, text, int, int)
 to anon, authenticated;
 
 grant execute on function
