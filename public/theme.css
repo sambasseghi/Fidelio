@@ -395,3 +395,5 @@ html.calm .flip-in { transition: none !important; }
 
 .streak.lb { font-family: Inter, sans-serif; font-size: 11px; padding: 1px 6px 1px 4px; margin-left: 6px; vertical-align: middle; letter-spacing: 0; }
 .streak.lb .flame { width: 13px; height: 13px; }
+
+.pfbest { display: block; font-size: 13px; color: var(--mute); margin: 2px 0 2px; }
