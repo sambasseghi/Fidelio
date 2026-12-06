@@ -319,7 +319,7 @@ async function autoCheck(v, force) {
     if ($("gIn").value === v) { clearTimeout(autoT); autoT = setTimeout(() => autoCheck(v, true), 650); }
     return;
   }
-  if (r.status === "ok" || r.status === "dup") {
+  if (r.status === "ok") {
     if ($("gIn").value === v) $("gIn").value = "";
     showResult(v, r, g);
   } else if (r.status === "over") finish(true);
@@ -350,8 +350,10 @@ $("gIn").addEventListener("input", () => {
   const e = FIDX.get(fkey(v));
   if (!e) return;
   const [id, wait] = e;
+  // already got this one, so they're probably typing a sequel: leave the box alone
+  if (g.local.has(id)) return;
   // a well known longer title starts the same way, like Alien and Aliens, so give them a moment
-  if (wait) autoT = setTimeout(() => { if ($("gIn").value === v) accept(v, id, g); }, 650);
+  if (wait) autoT = setTimeout(() => { if ($("gIn").value === v && !g.local.has(id)) accept(v, id, g); }, 650);
   else accept(v, id, g);
 });
 $("gForm").onsubmit = e => {
