@@ -476,3 +476,9 @@ html.calm .flip-in { transition: none !important; }
 .unbox input { width: 100%; }
 .uncred { margin: 0; }
 .uncred b { font-family: "Bebas Neue", sans-serif; font-size: 26px; color: var(--bulb); margin-right: 4px; vertical-align: -3px; }
+
+.res .newfilms { text-transform: none; letter-spacing: normal; color: var(--ink); line-height: 1.45; }
+.newfilms { margin: 10px auto 0; max-width: 460px; padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(255, 217, 138, .45); background: rgba(255, 217, 138, .07); font-size: 15px; animation: iin .5s ease both; }
+.newfilms .nf-ic { color: var(--bulb); margin-right: 6px; }
+.chip.new { box-shadow: 0 0 0 2px var(--bulb), 0 0 12px rgba(255, 217, 138, .45); }
+.chip.new::after { content: "New"; margin-left: 6px; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #fff; background: #a3141f; vertical-align: 1px; }

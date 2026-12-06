@@ -648,6 +648,7 @@ async function finish(timeUp) {
   $("endSub").textContent = `film${r.score === 1 ? "" : "s"} in ${g.mode} minute${g.mode > 1 ? "s" : ""}`;
   showFact();
   $("endChips").innerHTML = r.films && r.films.length ? r.films.map(t => `<span class="chip">${esc(t)}</span>`).join("") : `<span class="note">No films this time.</span>`;
+  showNewFilms(g, r);
   $("breakCard").classList.toggle("hide", played < 45 * 60000);
   if (!me && r.score > 0) local.set("pending", { id: g.id, at: Date.now() });
   // new personal best: the server knows for accounts, guests are tracked in this browser
@@ -677,6 +678,29 @@ async function finish(timeUp) {
   show("end");
   fire("fid:end", r.score);
   if (pb) setTimeout(() => { sfx.best(); confetti(); }, 450);
+}
+// Films the player had never named before. Accounts are checked against every past game,
+// guests against the films this browser has seen them name.
+async function showNewFilms(g, r) {
+  const el = $("endNew"); el.classList.add("hide");
+  if (!r.films || !r.films.length) return;
+  let titles = null, first = false;
+  if (me && r.saved) {
+    try { const n = await rpc("game_new_films", { p_game: g.id }); if (n) { first = n.first; titles = n.films.map(f => f.title); } } catch (e) { return; }
+  } else {
+    const seen = new Set(local.get("seen_films", [])), ids = [...g.local];
+    first = !seen.size;
+    titles = ids.filter(id => !seen.has(id)).map(id => FTITLE.get(id)).filter(Boolean);
+    ids.forEach(id => seen.add(id)); local.set("seen_films", [...seen].slice(-5000));
+  }
+  if (!titles || !titles.length || first || pending.id !== g.id) return;
+  const set = new Set(titles.map(t => t.toLowerCase()));
+  document.querySelectorAll("#endChips .chip").forEach(c => { if (set.has(c.textContent.toLowerCase())) { c.classList.add("new"); c.title = "First time you've named this film"; } });
+  const n = titles.length, show = titles.slice(0, 3).map(t => `<b>${esc(t)}</b>`);
+  el.innerHTML = `<span class="nf-ic" aria-hidden="true">★</span>${n === 1 ? `New for you! ${show[0]} is a film you've never named before.`
+    : `${n} films you've never named before${n > 3 ? ", including " : ": "}${show.slice(0, -1).join(", ")} and ${show[show.length - 1]}.`}`;
+  el.classList.remove("hide");
+  sfx.ticket();
 }
 // Confetti from both sides of the screen in cinema colours. Skipped when animations are reduced.
 function confetti() {
