@@ -544,6 +544,7 @@ async function openProfile(name) {
     body += `<div class="films-head"><h3 style="margin:0">Films guessed</h3><select id="fsort" aria-label="Sort films"><option value="recent">Recently guessed</option><option value="most">Most guessed</option><option value="az">A to Z</option><option value="old">First guessed</option><option value="year_asc">Release date, earliest first</option><option value="year_desc">Release date, latest first</option></select></div>`
       + `<p class="films-prog" id="fprog"></p><div class="films-bar"><i id="fbar"></i></div><div class="posters" id="posters"></div><button class="btn hide" id="fmore" style="width:100%;margin-top:10px">Show more</button>`;
     if (p.is_friend) body += `<p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report</button> <button class="link" data-rm>Remove friend</button></p><div id="repBox"></div>`;
+    if (p.is_me) body += `<h3>Profile picture</h3><div class="avs" id="pfAvs">${AVS.map((a, i) => `<button type="button" aria-pressed="${i === p.avatar}" data-pa="${i}" style="background:${a[1]}" aria-label="Avatar ${i + 1}"><svg><use href="#${a[0]}"/></svg></button>`).join("")}</div>`;
     if (p.is_me) body += `<h3>Privacy</h3><label class="chk"><input type="checkbox" id="showC" ${p.show_country ? "checked" : ""}> <span>Show my country on leaderboards<br><small style="color:var(--mute)">Off by default. Country boards still count you either way. Friends can always see it.</small></span></label>`
       + `<h3>Your data</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-copy>Copy my data</button><button class="btn danger" data-del>Delete account</button></div><div id="delBox"></div>`;
   } else if (!me) {
@@ -607,6 +608,18 @@ $("pfBox").addEventListener("click", async e => {
       const reason = (document.querySelector('input[name="rr"]:checked') || {}).value || "other";
       await rpc("report_player", { p_username: n, p_reason: reason, p_details: $("repTxt").value.trim() || null });
       $("repBox").innerHTML = ""; toast("Thanks. We'll review this report."); return;
+    }
+    const pa = t.closest("[data-pa]");
+    if (pa) {
+      const a = +pa.dataset.pa;
+      if (me && a === me.avatar) return;
+      document.querySelectorAll("#pfAvs button").forEach(b => b.setAttribute("aria-pressed", b === pa));
+      await rpc("update_my_settings", { p_avatar: a, p_country: null, p_show_country: null });
+      me.avatar = a;
+      const big = document.querySelector("#pfBox .pfh .av");
+      if (big) big.outerHTML = avHtml(a, "av lg");
+      renderHdr(); loadBoard(); toast("Profile picture updated");
+      return;
     }
     if (t.id === "showC") { await rpc("update_my_settings", { p_avatar: null, p_country: null, p_show_country: t.checked }); me.show_country = t.checked; loadBoard(); return; }
     if (t.closest("[data-copy]")) {
