@@ -367,3 +367,18 @@ html.calm .flip-in { transition: none !important; }
 .pweye .ec { display: none; }
 .pweye[aria-pressed=true] .eo { display: none; }
 .pweye[aria-pressed=true] .ec { display: block; }
+
+/* Daily streak */
+.streak { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; padding: 2px 8px 2px 6px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #241309; background: linear-gradient(180deg, #ffe59a, #f2b84b); box-shadow: 0 0 12px rgba(255, 170, 60, .35); }
+.streak .flame { color: #c8202e; }
+.streak.risk { background: #2a1a10; color: var(--bulb); box-shadow: inset 0 0 0 1px #c9a25a88; }
+.streak.risk .flame { color: var(--bulb); animation: flick 1.6s ease-in-out infinite; }
+@keyframes flick { 50% { opacity: .45; } }
+.res .estreak { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px auto 0; text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--mute); }
+.res .estreak .flame { color: var(--bulb); }
+.res .estreak.up { color: var(--ink); }
+.res .estreak.up .flame { color: #ff6a3d; animation: pbpop .6s cubic-bezier(.3, 1.6, .5, 1) both .3s; }
+.pstreak { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 14px; border-radius: 12px; background: #140c0866; border: 1px solid #c9a25a44; }
+.pstreak .flame { width: 26px; height: 26px; color: #ff6a3d; }
+.pstreak div { display: grid; } .pstreak span { color: var(--mute); font-size: 13px; }
+.estreak.hide { display: none !important; }

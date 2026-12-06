@@ -38,9 +38,13 @@ let mode = S.remember ? (local.get("mode", 1)) : 1, scope = "global", open = fal
 let fr = { friends: [], incoming: [], outgoing: [] };
 
 /* ---------- header and time pills ---------- */
+// Daily streak: a full length game each day keeps it going. Missing a whole day resets it to 0.
+const FLAME = `<svg class="flame" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 2.5c.6 3.2 3.4 4.8 4.6 7.6 1.6 3.7-.6 8.4-4.6 8.9-4.1.5-6.9-2.8-6.3-6.4.3-1.9 1.4-3.2 2.4-4.1.1 1.6.8 2.7 1.9 3.2-.4-3.4.6-6.6 2-9.2z" fill="currentColor"/></svg>`;
+const streakPill = () => me && me.streak > 0
+  ? `<span class="streak ${me.played_today ? "" : "risk"}" title="${me.played_today ? `${me.streak} day streak. You've played today.` : `${me.streak} day streak. Play a full game today to keep it.`}">${FLAME}${me.streak}</span>` : "";
 const renderHdr = () => {
   $("hdr").innerHTML = (me
-    ? `<div class="hrow">${me.is_admin ? `<a class="link" href="admin.html" style="display:inline-flex;align-items:center;text-decoration:none">Admin</a>` : ""}<button class="who" id="meBtn" aria-label="Your profile" style="display:flex;align-items:center;gap:8px">${avHtml(me.avatar)}<b>${esc(me.username)}</b></button><button class="link" id="out">Sign out</button></div>`
+    ? `<div class="hrow">${me.is_admin ? `<a class="link" href="admin.html" style="display:inline-flex;align-items:center;text-decoration:none">Admin</a>` : ""}<button class="who" id="meBtn" aria-label="Your profile" style="display:flex;align-items:center;gap:8px">${avHtml(me.avatar)}<b>${esc(me.username)}</b>${streakPill()}</button><button class="link" id="out">Sign out</button></div>`
     : `<div class="hrow"><button class="link" data-si>Sign in</button><button class="btn primary" data-su>Create account</button></div>`)
     + `<div class="hrow"><button class="btn" id="frBtn">Friends${me && fr.incoming.length ? `<span class="badge">${fr.incoming.length}</span>` : ""}</button><button class="btn gear" id="setBtn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button></div>`;
   $("frBtn").onclick = openFr;
@@ -588,6 +592,16 @@ async function finish(timeUp) {
   }
   $("endPb").classList.toggle("hide", !pb);
   if (pb) $("endPb").innerHTML = `<b>New personal best!</b> Your old best was ${oldBest}.`;
+  // daily streak
+  const se = $("endStreak");
+  if (r.saved && typeof r.streak === "number") {
+    if (me) { me.streak = r.streak; me.best_streak = r.best_streak; if (r.full) me.played_today = true; renderHdr(); }
+    se.innerHTML = r.streak_up
+      ? `${FLAME}<b>${r.streak} day streak!</b> ${r.streak === 1 ? "Come back tomorrow to make it 2." : r.streak >= r.best_streak && r.streak > 1 ? "Your best yet." : "See you tomorrow."}`
+      : r.full ? `${FLAME}${r.streak} day streak. Today's already counted.`
+      : `${FLAME}Games ended early don't count towards your streak.${r.streak ? ` You're on ${r.streak} day${r.streak === 1 ? "" : "s"}.` : ""}`;
+    se.classList.remove("hide"); se.classList.toggle("up", !!r.streak_up);
+  } else se.classList.add("hide");
   renderCta();
   show("end");
   fire("fid:end", r.score);
@@ -936,6 +950,7 @@ async function openProfile(name) {
       + `</tbody></table>`;
     body += `<div class="films-head"><h3 style="margin:0">Films guessed</h3><select id="fsort" aria-label="Sort films"><option value="recent">Recently guessed</option><option value="most">Most guessed</option><option value="az">A to Z</option><option value="old">First guessed</option><option value="year_asc">Release date, earliest first</option><option value="year_desc">Release date, latest first</option></select></div><input class="search fsearch" id="fsearch" type="search" placeholder="${p.is_me ? "Search your films" : "Search their films"}" aria-label="Search films guessed" autocomplete="off">`
       + `<p class="films-prog" id="fprog"></p><div class="films-bar"><i id="fbar"></i></div><div class="posters" id="posters"></div><button class="btn hide" id="fmore" style="width:100%;margin-top:10px">Show more</button>`;
+    if (typeof p.streak === "number") body += `<div class="pstreak">${FLAME}<div><b>${p.streak} day streak</b><span>Best: ${p.best_streak} day${p.best_streak === 1 ? "" : "s"}</span></div></div>`;
     if (p.is_friend && !p.is_me) body += `<div class="vsbox"><div><h3 style="margin:0">Versus</h3><p class="vsrec" id="vsRec">Loading your record…</p></div><button class="btn primary" data-vs>Challenge</button></div>`;
     if (p.is_friend) body += `<p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report</button> <button class="link" data-rm>Remove friend</button></p><div id="repBox"></div>`;
     if (p.is_me) body += `<h3>Profile picture</h3><div class="avs" id="pfAvs">${AVS.map((a, i) => `<button type="button" aria-pressed="${i === p.avatar}" data-pa="${i}" style="background:${a[1]}" aria-label="Avatar ${i + 1}"><svg><use href="#${a[0]}"/></svg></button>`).join("")}</div>`;
