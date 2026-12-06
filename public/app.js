@@ -1333,8 +1333,7 @@ $("vsOv").addEventListener("input", e => {
   document.querySelectorAll("#vsBox [data-sec]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.sec === vsPick[m]));
 });
 $("vsOv").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); ($("vsCreate") || $("vsJoin")).click(); } });
-$("friendsPlay").onclick = () => { sfx.ticket(); openFriendsPlay({ tab: "host", invite: null }); };
-$("joinBtn").onclick = () => { sfx.join(); openFriendsPlay({ tab: "join", invite: null }); };
+$("friendsPlay").onclick = () => { sfx.join(); openFriendsPlay({ tab: "host", invite: null }); };
 
 // Invites and getting back into a room you're already in.
 let roomsT = 0, ROOMS = { invites: [], current: null }, vsSeen = new Set();
