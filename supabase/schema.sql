@@ -564,7 +564,8 @@ end $$;
 
 -- Every film a player has ever named, for the films section of their profile.
 -- Only the player and their friends can see it.
-create or replace function public.profile_films(p_username text, p_sort text default 'recent', p_offset int default 0, p_limit int default 60)
+drop function if exists public.profile_films(text, text, int, int);
+create or replace function public.profile_films(p_username text, p_sort text default 'recent', p_offset int default 0, p_limit int default 60, p_search text default null)
 returns json language plpgsql stable security definer set search_path = public
 as $$
 declare me uuid := auth.uid(); p profiles;
@@ -583,8 +584,15 @@ begin
       where g.user_id = p.id
       group by x.fid
     )
+    , fs as (
+      select f.* from f join films fl on fl.id = f.fid
+      where coalesce(btrim(p_search), '') = ''
+         or fl.title ilike '%' || btrim(p_search) || '%'
+         or public.fid_key(fl.title) like '%' || public.fid_key(p_search) || '%'
+    )
     select json_build_object(
       'total', (select count(*) from f),
+      'matches', (select count(*) from fs),
       'all_films', (select count(*) from films),
       'films', (select coalesce(json_agg(s order by s.rn), '[]'::json) from (
         select fl.id, fl.title, fl.year, fl.poster, f.times, f.first_at as first,
@@ -595,7 +603,7 @@ begin
                  case when p_sort = 'year_asc' then fl.year end asc nulls last,
                  case when p_sort = 'year_desc' then fl.year end desc nulls last,
                  f.last_at desc, fl.id) as rn
-        from f join films fl on fl.id = f.fid
+        from fs f join films fl on fl.id = f.fid
         order by rn
         offset greatest(p_offset, 0) limit least(greatest(p_limit, 1), 120)) s))
   );
@@ -917,7 +925,7 @@ grant execute on function
   public.leaderboard(int, text, int, int, text),
   public.leaderboard_meta(int, text),
   public.get_profile(text),
-  public.profile_films(text, text, int, int)
+  public.profile_films(text, text, int, int, text)
 to anon, authenticated;
 
 grant execute on function

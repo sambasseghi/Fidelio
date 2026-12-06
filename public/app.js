@@ -660,7 +660,7 @@ async function openProfile(name) {
         ? `<tr><td>${s.mode} min</td><td><b>${s.score}</b></td><td>#${Number(s.rank).toLocaleString()} <span style="color:var(--mute)">of ${Number(s.total).toLocaleString()}</span></td><td>#${Number(s.country_rank).toLocaleString()}</td></tr>`
         : `<tr><td>${s.mode} min</td><td colspan="3" style="color:var(--mute);text-align:left">Not played yet</td></tr>`).join("")
       + `</tbody></table>`;
-    body += `<div class="films-head"><h3 style="margin:0">Films guessed</h3><select id="fsort" aria-label="Sort films"><option value="recent">Recently guessed</option><option value="most">Most guessed</option><option value="az">A to Z</option><option value="old">First guessed</option><option value="year_asc">Release date, earliest first</option><option value="year_desc">Release date, latest first</option></select></div>`
+    body += `<div class="films-head"><h3 style="margin:0">Films guessed</h3><select id="fsort" aria-label="Sort films"><option value="recent">Recently guessed</option><option value="most">Most guessed</option><option value="az">A to Z</option><option value="old">First guessed</option><option value="year_asc">Release date, earliest first</option><option value="year_desc">Release date, latest first</option></select></div><input class="search fsearch" id="fsearch" type="search" placeholder="${p.is_me ? "Search your films" : "Search their films"}" aria-label="Search films guessed" autocomplete="off">`
       + `<p class="films-prog" id="fprog"></p><div class="films-bar"><i id="fbar"></i></div><div class="posters" id="posters"></div><button class="btn hide" id="fmore" style="width:100%;margin-top:10px">Show more</button>`;
     if (p.is_friend) body += `<p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report</button> <button class="link" data-rm>Remove friend</button></p><div id="repBox"></div>`;
     if (p.is_me) body += `<h3>Profile picture</h3><div class="avs" id="pfAvs">${AVS.map((a, i) => `<button type="button" aria-pressed="${i === p.avatar}" data-pa="${i}" style="background:${a[1]}" aria-label="Avatar ${i + 1}"><svg><use href="#${a[0]}"/></svg></button>`).join("")}</div>`;
@@ -674,7 +674,7 @@ async function openProfile(name) {
   b.innerHTML = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div class="pfh">${avHtml(p.avatar, "av lg")}<div><h2 style="margin:0">${esc(p.username)}${p.is_me ? " (you)" : ""}</h2><span style="color:var(--mute)">${esc(p.country || "Country hidden")}${p.is_friend ? ` · <span style="color:var(--blue);font-weight:600">Friend</span>` : ""}</span></div></div>${body}<div class="mact"><button class="btn" data-close>Close</button></div>`;
   b.classList.toggle("wide", !!p.stats);
   closeAll(); $("pfOv").classList.remove("hide");
-  if (p.stats) { filmsState = { name: p.username, sort: "recent", offset: 0, total: 0 }; loadFilms(true); }
+  if (p.stats) { filmsState = { name: p.username, sort: "recent", search: "", offset: 0, total: 0 }; loadFilms(true); }
 }
 
 /* Films guessed: a poster wall of every film the player has named, like a film diary. */
@@ -710,19 +710,27 @@ async function loadFilms(reset) {
   const st = filmsState; if (!st) return;
   if (reset) { st.offset = 0; $("posters").innerHTML = `<p class="note" style="grid-column:1/-1">Loading films…</p>`; }
   try {
-    const r = await rpc("profile_films", { p_username: st.name, p_sort: st.sort, p_offset: st.offset, p_limit: 60 });
+    const r = await rpc("profile_films", { p_username: st.name, p_sort: st.sort, p_offset: st.offset, p_limit: 60, p_search: st.search || null });
     if (filmsState !== st) return;
     st.total = r.total;
     const pct = r.all_films ? (r.total / r.all_films * 100) : 0;
     $("fprog").textContent = `${Number(r.total).toLocaleString()} of ${Number(r.all_films).toLocaleString()} films · ${pct < 1 && r.total ? pct.toFixed(1) : Math.round(pct)}%`;
     $("fbar").style.width = Math.max(r.total ? 1 : 0, pct) + "%";
     const html = r.films.map(posterTile).join("");
-    if (reset) $("posters").innerHTML = html || `<p class="note" style="grid-column:1/-1;text-align:left">No films yet. Every film named in a round shows up here.</p>`;
+    const empty = st.search ? `No films matching "${esc(st.search)}".` : "No films yet. Every film named in a round shows up here.";
+    if (reset) $("posters").innerHTML = html || `<p class="note" style="grid-column:1/-1;text-align:left">${empty}</p>`;
     else $("posters").insertAdjacentHTML("beforeend", html);
     st.offset += r.films.length;
-    $("fmore").classList.toggle("hide", st.offset >= r.total);
+    $("fmore").classList.toggle("hide", st.offset >= (r.matches ?? r.total));
   } catch (e) { $("posters").innerHTML = `<p class="note" style="grid-column:1/-1">${esc(e.message)}</p>`; }
 }
+let fsearchT = 0;
+$("pfBox").addEventListener("input", e => {
+  if (e.target.id !== "fsearch" || !filmsState) return;
+  clearTimeout(fsearchT);
+  const v = e.target.value.trim();
+  fsearchT = setTimeout(() => { if (filmsState && filmsState.search !== v) { filmsState.search = v; loadFilms(true); } }, 250);
+});
 $("pfBox").addEventListener("change", e => {
   if (e.target.id === "fsort" && filmsState) { filmsState.sort = e.target.value; loadFilms(true); }
 });

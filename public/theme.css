@@ -230,3 +230,4 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
   .wrap { padding-top: 0; }
   .marquee { margin-top: 14px !important; }
 }
+.fsearch { width: 100%; margin: 10px 0 12px; }
