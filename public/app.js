@@ -1470,8 +1470,7 @@ function renderFriendsPlay() {
       ? `<input type="number" id="vsS" min="${m === "imposter" ? 10 : 5}" max="${m === "imposter" ? 120 : 300}" value="${s}" aria-label="Seconds per turn"><span>seconds</span>`
       : `<input type="number" id="vsM" min="0" max="60" value="${Math.floor(s / 60)}" aria-label="Minutes"><span>min</span><input type="number" id="vsS" min="0" max="59" value="${s % 60}" aria-label="Seconds"><span>sec</span>`}</div>
     ${m !== "imposter" ? `<h3>Players</h3>
-    <div class="vstimes vsrounds vsteams"><button type="button" data-teams="0" aria-pressed="${!vsPick.teams}">Free for all</button><button type="button" data-teams="1" aria-pressed="${!!vsPick.teams}">Teams</button></div>
-    ${vsPick.teams ? `<p class="note" style="margin:6px 0 0">Two teams: 2v1, 2v2, 3v1, 3v2 or 3v3. You can swap players between teams in the lobby.${m === "race" ? " Each team shares one list of films." : " Turns swap between the teams."}</p>` : ""}` : ""}
+    <div class="vstimes vsrounds vsteams"><button type="button" data-teams="0" aria-pressed="${!vsPick.teams}">Free for all</button><button type="button" data-teams="1" aria-pressed="${!!vsPick.teams}">Teams</button></div>` : ""}
     ${m === "imposter" ? `<h3>Rounds of words</h3>
     <div class="vstimes vsrounds">${[1, 2, 3, 4, 5].map(x => `<button type="button" data-rounds="${x}" aria-pressed="${x === vsPick.rounds}">${x}</button>`).join("")}</div>
     <p class="note" style="margin:6px 0 0">Everyone says ${vsPick.rounds === 1 ? "one word" : `${vsPick.rounds} words`} before the vote.</p>` : ""}
@@ -1630,7 +1629,7 @@ function renderLobby() {
   const slots = s.teams
     ? `</ul><div class="lteams">${[1, 2].map(t => { const ps = s.players.filter(p => p.team === t); return `<div class="lteam" style="--pc:${TEAM_COLS[t - 1]}"><h4>Team ${t} <small>${ps.length} of 3</small></h4><ul class="lslots">${ps.map(slot).join("") || `<li class="lslot empty"><span class="av ghost"></span><span>No one yet</span></li>`}</ul></div>`; }).join("")}</div><ul class="lslots hide">`
     : s.players.map(slot).join("") + Array.from({ length: Math.max(0, 6 - s.players.length) }, () => `<li class="lslot empty"><span class="av ghost"></span><span>Waiting for a player</span></li>`).join("");
-  const teamPick = s.mode !== "imposter" && amHost ? `<h3>Players</h3><div class="vstimes vsrounds vsteams"><button type="button" data-lteams="0" aria-pressed="${!s.teams}">Free for all</button><button type="button" data-lteams="1" aria-pressed="${!!s.teams}">Teams</button></div>${s.teams ? `<p class="note" style="margin:6px 0 0">Tap ⇄ to move a player to the other team. Teams can be 2v1, 2v2, 3v1, 3v2 or 3v3.</p>` : ""}` : "";
+  const teamPick = s.mode !== "imposter" && amHost ? `<h3>Players</h3><div class="vstimes vsrounds vsteams"><button type="button" data-lteams="0" aria-pressed="${!s.teams}">Free for all</button><button type="button" data-lteams="1" aria-pressed="${!!s.teams}">Teams</button></div>` : "";
   const canStart = s.players.length >= minP(s) && (!s.teams || teamOk(s));
   const waitTxt = s.players.length < minP(s) ? (s.mode === "imposter" || s.teams ? `Need ${minP(s) - s.players.length} more player${minP(s) - s.players.length > 1 ? "s" : ""}` : "Waiting for players") : "Each team needs 1 to 3 players";
   const friendsBtns = amHost && me && fr.friends && fr.friends.length
