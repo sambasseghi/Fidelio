@@ -696,7 +696,7 @@ const posterTile = f => {
 const money = n => n >= 1e9 ? `$${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)} billion` : n >= 1e6 ? `$${Math.round(n / 1e6)} million` : `$${Math.round(n / 1e3)},000`;
 const LANG = (() => { try { return new Intl.DisplayNames(["en"], { type: "language" }); } catch (e) { return null; } })();
 function filmFacts(f) {
-  const out = [];
+  const out = [], late = [];
   if (f.fact) out.push(f.fact);
   if (f.budget >= 100000 && f.revenue >= 100000) {
     const x = f.revenue / f.budget;
@@ -704,24 +704,25 @@ function filmFacts(f) {
     else if (x >= 1.5) out.push(`It cost ${money(f.budget)} to make and took ${money(f.revenue)} at the box office.`);
     else if (x < .8) out.push(`It cost ${money(f.budget)} to make but only took ${money(f.revenue)} in cinemas.`);
   } else if (f.revenue >= 5e8) out.push(`It took ${money(f.revenue)} at the box office worldwide.`);
-  if (f.director && f.director_films > 1) out.push(`It was directed by ${f.director}, who has ${f.director_films - 1} other film${f.director_films - 1 === 1 ? "" : "s"} you can name in Fidelio.`);
-  else if (f.director) out.push(`It was directed by ${f.director}.`);
-  if (f.collection && f.collection_size > 1) out.push(`It's film ${f.collection_pos} of ${f.collection_size} from the ${f.collection.replace(/\s*collection$/i, "")} series that you can name in Fidelio.`);
-  if (f.lang && f.lang !== "en" && LANG) { const l = LANG.of(f.lang); if (l && l !== f.lang) out.push(`It's in ${l}${f.lang_films > 1 ? `, one of ${f.lang_films.toLocaleString()} ${l} language films in Fidelio` : ""}.`); }
+  if (f.director) out.push(`It was directed by ${f.director}${f.director_films >= 5 ? `, who has made at least ${f.director_films} well known films` : ""}.`);
+  if (f.collection && f.collection_size > 1) out.push(`It's part ${f.collection_pos} of the ${f.collection.replace(/\s*collection$/i, "")} series.`);
+  if (f.lang && f.lang !== "en" && LANG) { const l = LANG.of(f.lang); if (l && l !== f.lang) out.push(`It was originally made in ${l}.`); }
   if (f.released) {
     const d = new Date(f.released + "T12:00:00"), now = new Date(), age = now.getFullYear() - d.getFullYear();
     if (d.getMonth() === now.getMonth() && age > 0) out.push(`It turns ${age} this month. It came out on ${d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`);
     else if (d.getDate() === 13 && d.getDay() === 5) out.push(`It came out on Friday the 13th.`);
+    else if (age >= 1) out.push(`It came out on a ${d.toLocaleDateString("en-GB", { weekday: "long" })}, ${d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`);
   }
-  if (f.rating_pct >= 90) out.push(`It's rated higher than ${f.rating_pct}% of the well known films in Fidelio.`);
-  if (f.named > 0) out.push(`Fidelio players have named it ${f.named === 1 ? "once" : f.named.toLocaleString() + " times"} so far.`);
-  if (f.year && f.year_rank && f.year_rank <= 10) out.push(`It's the ${ordinal(f.year_rank)} most rated film from ${f.year} on TMDB.`);
-  else if (f.votes_pct >= 50) out.push(`It has more ratings on TMDB than ${f.votes_pct}% of the films in Fidelio.`);
-  else out.push(`It's one of the lesser known films in Fidelio, so naming it is a proper deep cut.`);
+  if (f.year && f.year_rank && f.year_rank <= 10) out.push(`It's the ${ordinal(f.year_rank)} most rated film of ${f.year} on TMDB.`);
+  if (f.rating_pct >= 90) out.push(`Its average rating puts it in the top ${Math.max(1, 100 - f.rating_pct)}% of well known films.`);
   if (f.runtime >= 150) out.push(`At ${Math.floor(f.runtime / 60)} hours ${f.runtime % 60} minutes, it's longer than most films.`);
   else if (f.runtime && f.runtime <= 85) out.push(`At just ${f.runtime} minutes, it's shorter than most feature films.`);
   if (f.genres && f.genres.length > 2) out.push(`It mixes ${f.genres.slice(0, -1).join(", ")} and ${f.genres[f.genres.length - 1]}.`);
-  return out;
+  // facts about Fidelio itself only when there's nothing better, and never first
+  if (f.named >= 25) late.push(`It's been named ${f.named.toLocaleString()} times in Fidelio games so far.`);
+  if (out.length < 2 && f.votes_pct < 30) late.push(`It's one of the lesser known films here, so naming it is a proper deep cut.`);
+  if (!out.length && !late.length) out.push(`It has ${f.votes_pct >= 50 ? "more" : "fewer"} ratings on TMDB than most films.`);
+  return out.concat(late.slice(0, 1));
 }
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
 async function openFilm(id, img) {
