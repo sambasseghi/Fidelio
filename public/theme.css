@@ -223,3 +223,10 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
 .fdo { margin: 0; line-height: 1.6; }
 .fds { margin: 16px 0 0; font-size: 12px; color: var(--mute); }
 @media (max-width: 560px) { .fd { grid-template-columns: 1fr; } .fdp { max-width: 220px; margin: 0 auto; } }
+
+/* Phones: the account buttons sit above the sign instead of over it */
+@media (max-width: 600px) {
+  header { position: relative !important; top: auto !important; right: auto !important; padding: 12px 0 0; }
+  .wrap { padding-top: 0; }
+  .marquee { margin-top: 14px !important; }
+}
