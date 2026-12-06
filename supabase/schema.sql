@@ -566,6 +566,8 @@ begin
                  case when p_sort = 'az' then lower(fl.title) end,
                  case when p_sort = 'most' then f.times end desc,
                  case when p_sort = 'old' then f.first_at end,
+                 case when p_sort = 'year_asc' then fl.year end asc nulls last,
+                 case when p_sort = 'year_desc' then fl.year end desc nulls last,
                  f.last_at desc, fl.id) as rn
         from f join films fl on fl.id = f.fid
         order by rn
