@@ -25,3 +25,5 @@ begin
 end $$;
 revoke execute on function public.fid_bump_streak(uuid) from public, anon, authenticated;
 -- finish_game, my_profile and get_profile return the streak; see schema.sql.
+-- Everyone can see anyone's streak: get_profile returns streak and best_streak for all,
+-- and leaderboard returns a streak column (applied as the streaks_visible_to_all migration).

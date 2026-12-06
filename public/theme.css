@@ -386,3 +386,12 @@ html.calm .flip-in { transition: none !important; }
 .pfname { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .streak.pf { font-family: Inter, sans-serif; font-size: 14px; padding: 3px 10px 3px 7px; vertical-align: middle; }
 .streak.pf small { font-weight: 600; opacity: .7; margin-left: 4px; font-size: 12px; }
+
+/* Milestone icons sit on a dark disc so every colour reads clearly */
+.streak.has-ms { background: #1a100a; color: var(--cream); box-shadow: inset 0 0 0 1px #c9a25a88, 0 0 12px rgba(255, 190, 90, .25); }
+.streak .flame.ms { filter: drop-shadow(0 0 3px currentColor); }
+.res .estreak.ms { flex-wrap: wrap; color: var(--ink); font-size: 15px; }
+.res .estreak .msbig { display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #1a100a; box-shadow: inset 0 0 0 2px var(--brass), 0 0 24px rgba(255, 190, 90, .35); animation: pbpop .7s cubic-bezier(.3, 1.6, .5, 1) both .3s; }
+
+.streak.lb { font-family: Inter, sans-serif; font-size: 11px; padding: 1px 6px 1px 4px; margin-left: 6px; vertical-align: middle; letter-spacing: 0; }
+.streak.lb .flame { width: 13px; height: 13px; }

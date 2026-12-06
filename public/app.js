@@ -40,8 +40,65 @@ let fr = { friends: [], incoming: [], outgoing: [] };
 /* ---------- header and time pills ---------- */
 // Daily streak: a full length game each day keeps it going. Missing a whole day resets it to 0.
 const FLAME = `<svg class="flame" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 2.5c.6 3.2 3.4 4.8 4.6 7.6 1.6 3.7-.6 8.4-4.6 8.9-4.1.5-6.9-2.8-6.3-6.4.3-1.9 1.4-3.2 2.4-4.1.1 1.6.8 2.7 1.9 3.2-.4-3.4.6-6.6 2-9.2z" fill="currentColor"/></svg>`;
+/* Streak milestones: 10, 30 and 50 days, then every 100, every 250 and every full year.
+   Each milestone has its own icon. Years get a laurel wreath with the year in it. The rest
+   go through a set of cinema icons, and each time the set comes round again it changes colour,
+   so no two milestones look the same. */
+const isMilestone = n => n === 10 || n === 30 || n === 50 || (n > 0 && (n % 100 === 0 || n % 250 === 0 || n % 365 === 0));
+const milestonesUpTo = n => { const out = []; for (let d = 1; d <= n; d++) if (isMilestone(d)) out.push(d); return out; };
+const MS_ICONS = [
+  // film reel
+  `<circle cx="12" cy="12" r="9" fill="currentColor"/><g fill="#1a100a"><circle cx="12" cy="7" r="2"/><circle cx="12" cy="17" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="12" cy="12" r="1"/></g>`,
+  // clapperboard
+  `<path d="M3 10h18v10H3z" fill="currentColor"/><path d="M3 5.5l16.5-2.6.8 4.4L3.6 10z" fill="currentColor"/><path d="M6.5 4.9l2.2 3.3M11 4.2l2.2 3.3M15.5 3.5l2.2 3.3" stroke="#1a100a" stroke-width="1.6"/>`,
+  // ticket
+  `<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z" fill="currentColor"/><path d="M14 7.5v9" stroke="#1a100a" stroke-width="1.4" stroke-dasharray="1.6 1.6"/>`,
+  // popcorn
+  `<path d="M6 10h12l-1.6 11H7.6z" fill="currentColor"/><path d="M9 10.5 9.7 21M15 10.5 14.3 21" stroke="#1a100a" stroke-width="1.3"/><g fill="currentColor"><circle cx="8" cy="8" r="2.3"/><circle cx="12" cy="6.5" r="2.6"/><circle cx="16" cy="8" r="2.3"/></g>`,
+  // star
+  `<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="currentColor"/>`,
+  // movie camera
+  `<rect x="2.5" y="9" width="13" height="9" rx="1.5" fill="currentColor"/><path d="M15.5 12l6-3v9l-6-3z" fill="currentColor"/><circle cx="6" cy="6" r="2.6" fill="currentColor"/><circle cx="12" cy="6" r="2.6" fill="currentColor"/>`,
+  // trophy
+  `<path d="M7 3h10v5a5 5 0 0 1-10 0z" fill="currentColor"/><path d="M7 5H4a3 3 0 0 0 3 4M17 5h3a3 3 0 0 1-3 4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 13h3v4h-3z" fill="currentColor"/><path d="M7.5 20h9v1.5h-9z" fill="currentColor"/><path d="M9 17h6l1 3H8z" fill="currentColor"/>`,
+  // spotlight
+  `<path d="M4 6l7 3-2 4-7-3z" fill="currentColor"/><path d="M10 9l11 7-3 3-9-6z" fill="currentColor" opacity=".45"/><path d="M6 13v8M3 21h6" stroke="currentColor" stroke-width="1.6"/>`,
+  // megaphone
+  `<path d="M3 10h4l9-5v14l-9-5H3z" fill="currentColor"/><path d="M6 14l1.5 6h2.5l-1.5-6" fill="currentColor"/><path d="M19 9.5a4 4 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`,
+  // director's chair
+  `<path d="M5 4h14v6H5z" fill="currentColor"/><path d="M4 12h16v2H4z" fill="currentColor"/><path d="M6 14l-2 7M18 14l2 7M7 21l10-7M17 21L7 14" stroke="currentColor" stroke-width="1.6"/>`,
+  // film strip
+  `<path d="M7 2h10v20H7z" fill="currentColor"/><g fill="#1a100a"><path d="M8 3.5h1.4v1.6H8zM8 7h1.4v1.6H8zM8 10.5h1.4v1.6H8zM8 14h1.4v1.6H8zM8 17.5h1.4v1.6H8zM14.6 3.5H16v1.6h-1.4zM14.6 7H16v1.6h-1.4zM14.6 10.5H16v1.6h-1.4zM14.6 14H16v1.6h-1.4zM14.6 17.5H16v1.6h-1.4z"/><rect x="10.3" y="4" width="3.4" height="6" rx=".6"/><rect x="10.3" y="13" width="3.4" height="6" rx=".6"/></g>`,
+  // projector
+  `<rect x="2.5" y="11" width="13" height="7" rx="1.5" fill="currentColor"/><circle cx="6" cy="7" r="3.2" fill="currentColor"/><circle cx="12.5" cy="7.5" r="2.6" fill="currentColor"/><path d="M15.5 13l6-2.5v8l-6-2.5z" fill="currentColor" opacity=".6"/><path d="M5 18l-1.5 3.5M13 18l1.5 3.5" stroke="currentColor" stroke-width="1.6"/>`,
+  // gem
+  `<path d="M6 3h12l4 6-10 12L2 9z" fill="currentColor"/><path d="M2 9h20M9 3l-2 6 5 12 5-12-2-6" fill="none" stroke="#1a100a" stroke-width="1.1" opacity=".6"/>`,
+  // crown
+  `<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="currentColor"/><path d="M5 20.5h14" stroke="currentColor" stroke-width="1.6"/>`,
+  // comet
+  `<circle cx="16.5" cy="7.5" r="4" fill="currentColor"/><path d="M13.5 10.5L3 21M12 8.5L4.5 13M15.5 12L11 19.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".7"/>`,
+  // medal on a ribbon
+  `<path d="M7 2h4l2 6H9zM13 2h4l-2 6h-4z" fill="currentColor" opacity=".7"/><circle cx="12" cy="15" r="6" fill="currentColor"/><circle cx="12" cy="15" r="3.4" fill="none" stroke="#1a100a" stroke-width="1.2" opacity=".6"/>`,
+];
+const MS_COLS = ["#d68a45", "#cfd6dc", "#ffd24a", "#8fe3ff", "#ff5f7a", "#6fe08a", "#c49bff", "#ff9a3c"];
+function milestoneIcon(n) {
+  if (n <= 0) return null;
+  if (n % 365 === 0) {
+    const y = n / 365;
+    return { col: "#ffd24a", year: y, svg: `<path d="M7 4c-4 3-4 12 1 15M17 4c4 3 4 12-1 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><g fill="currentColor"><ellipse cx="5.2" cy="8" rx="1.6" ry="1" transform="rotate(-50 5.2 8)"/><ellipse cx="4.6" cy="12" rx="1.6" ry="1" transform="rotate(-80 4.6 12)"/><ellipse cx="5.6" cy="16" rx="1.6" ry="1" transform="rotate(-120 5.6 16)"/><ellipse cx="18.8" cy="8" rx="1.6" ry="1" transform="rotate(50 18.8 8)"/><ellipse cx="19.4" cy="12" rx="1.6" ry="1" transform="rotate(80 19.4 12)"/><ellipse cx="18.4" cy="16" rx="1.6" ry="1" transform="rotate(120 18.4 16)"/></g><text x="12" y="15.2" text-anchor="middle" font-size="${y > 9 ? 7 : 9}" font-weight="800" font-family="Inter,sans-serif" fill="currentColor">${y}</text>` };
+  }
+  const list = milestonesUpTo(n).filter(d => d % 365 !== 0), i = list.indexOf(n);
+  return { col: MS_COLS[Math.floor(i / MS_ICONS.length) % MS_COLS.length], svg: MS_ICONS[i % MS_ICONS.length] };
+}
+// the icon for a streak: the latest milestone reached, or the plain flame before the first one
+function streakIcon(n) {
+  let m = 0; for (let d = n; d >= 10; d--) if (isMilestone(d)) { m = d; break; }
+  if (!m) return { html: FLAME, m: 0 };
+  const ic = milestoneIcon(m);
+  return { html: `<svg class="flame ms" viewBox="0 0 24 24" width="16" height="16" style="color:${ic.col}" aria-hidden="true">${ic.svg}</svg>`, m };
+}
 const streakPill = () => me && me.streak > 0
-  ? `<span class="streak ${me.played_today ? "" : "risk"}" title="${me.played_today ? `${me.streak} day streak. You've played today.` : `${me.streak} day streak. Play a full game today to keep it.`}">${FLAME}${me.streak}</span>` : "";
+  ? `<span class="streak ${me.played_today ? "" : "risk"} ${streakIcon(me.streak).m ? "has-ms" : ""}" title="${me.played_today ? `${me.streak} day streak. You've played today.` : `${me.streak} day streak. Play a full game today to keep it.`}">${streakIcon(me.streak).html}${me.streak}</span>` : "";
 const renderHdr = () => {
   $("hdr").innerHTML = (me
     ? `<div class="hrow">${me.is_admin ? `<a class="link" href="admin.html" style="display:inline-flex;align-items:center;text-decoration:none">Admin</a>` : ""}<button class="who" id="meBtn" aria-label="Your profile" style="display:flex;align-items:center;gap:8px">${avHtml(me.avatar)}<b>${esc(me.username)}</b>${streakPill()}</button><button class="link" id="out">Sign out</button></div>`
@@ -71,7 +128,7 @@ const row = p => {
   const m = MED[p.rank];
   const rk = m ? `<svg viewBox="0 0 24 28" style="--m:url(#${m[0]})" aria-label="Rank ${p.rank}"><use href="#medal"/><text x="12" y="21.4" text-anchor="middle" font-size="9.5" font-weight="800" font-family="Inter,sans-serif" fill="${["", "#5a3d00", "#353e48", "#4a2408"][p.rank]}">${p.rank}</text></svg>` : Number(p.rank).toLocaleString();
   const f = p.is_friend && !p.is_me;
-  return `<div class="row ${m ? "r" + p.rank : ""} ${f ? "fr" : ""}" data-rank="${p.rank}" data-name="${esc(p.username)}"><span class="rk">${rk}</span>${avHtml(p.avatar)}<span class="nm"><span class="${m ? "shine" : ""}" style="${m ? `--m:var(${m[1]})` : ""}">${esc(p.username)}${p.is_me ? " (you)" : ""}</span>${f ? `<span class="tag">Friend</span>` : ""}<small>${p.country ? esc(p.country) : p.is_me ? "Country hidden" : "&nbsp;"}</small></span><span class="sc">${p.score}</span></div>`;
+  return `<div class="row ${m ? "r" + p.rank : ""} ${f ? "fr" : ""}" data-rank="${p.rank}" data-name="${esc(p.username)}"><span class="rk">${rk}</span>${avHtml(p.avatar)}<span class="nm"><span class="${m ? "shine" : ""}" style="${m ? `--m:var(${m[1]})` : ""}">${esc(p.username)}${p.is_me ? " (you)" : ""}</span>${f ? `<span class="tag">Friend</span>` : ""}${p.streak > 0 ? `<span class="streak lb ${streakIcon(p.streak).m ? "has-ms" : ""}" title="${p.streak} day streak">${streakIcon(p.streak).html}${p.streak}</span>` : ""}<small>${p.country ? esc(p.country) : p.is_me ? "Country hidden" : "&nbsp;"}</small></span><span class="sc">${p.score}</span></div>`;
 };
 const renderMe = () => {
   const el = $("me");
@@ -596,11 +653,15 @@ async function finish(timeUp) {
   const se = $("endStreak");
   if (r.saved && typeof r.streak === "number") {
     if (me) { me.streak = r.streak; me.best_streak = r.best_streak; if (r.full) me.played_today = true; renderHdr(); }
-    se.innerHTML = r.streak_up
-      ? `${FLAME}<b>${r.streak} day streak!</b> ${r.streak === 1 ? "Come back tomorrow to make it 2." : r.streak >= r.best_streak && r.streak > 1 ? "Your best yet." : "See you tomorrow."}`
-      : r.full ? `${FLAME}${r.streak} day streak. Today's already counted.`
-      : `${FLAME}Games ended early don't count towards your streak.${r.streak ? ` You're on ${r.streak} day${r.streak === 1 ? "" : "s"}.` : ""}`;
-    se.classList.remove("hide"); se.classList.toggle("up", !!r.streak_up);
+    const si = streakIcon(r.streak), hit = r.streak_up && isMilestone(r.streak);
+    se.innerHTML = hit
+      ? `<span class="msbig">${si.html.replace('width="16" height="16"', 'width="34" height="34"')}</span><b>${r.streak % 365 === 0 ? `${r.streak / 365} year streak!` : `${r.streak} day milestone!`}</b> You've unlocked a new streak icon.`
+      : r.streak_up
+      ? `${si.html}<b>${r.streak} day streak!</b> ${r.streak === 1 ? "Come back tomorrow to make it 2." : r.streak >= r.best_streak && r.streak > 1 ? "Your best yet." : "See you tomorrow."}`
+      : r.full ? `${si.html}${r.streak} day streak. Today's already counted.`
+      : `${si.html}Games ended early don't count towards your streak.${r.streak ? ` You're on ${r.streak} day${r.streak === 1 ? "" : "s"}.` : ""}`;
+    se.classList.remove("hide"); se.classList.toggle("up", !!r.streak_up); se.classList.toggle("ms", hit);
+    if (hit && !pb) setTimeout(() => { sfx.best(); confetti(); }, 450);
   } else se.classList.add("hide");
   renderCta();
   show("end");
@@ -960,7 +1021,7 @@ async function openProfile(name) {
   } else {
     body = `<div class="lock"><p style="margin:0 0 12px">Become friends to see ${esc(p.username)}'s stats and leaderboard places.</p>${p.request_received ? `<button class="btn primary" data-pacc>Accept friend request</button>` : p.request_sent ? `<button class="btn" disabled>Request sent</button>` : `<button class="btn primary" data-padd>Send friend request</button>`}</div><p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report player</button></p><div id="repBox"></div>`;
   }
-  b.innerHTML = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div class="pfh">${avHtml(p.avatar, "av lg")}<div><h2 class="pfname" style="margin:0">${esc(p.username)}${p.is_me ? " (you)" : ""}${typeof p.streak === "number" ? `<span class="streak pf" title="${p.streak} day streak. Best: ${p.best_streak} day${p.best_streak === 1 ? "" : "s"}">${FLAME}${p.streak}<small>best ${p.best_streak}</small></span>` : ""}</h2><span style="color:var(--mute)">${esc(p.country || "Country hidden")}${p.is_friend ? ` · <span style="color:var(--blue);font-weight:600">Friend</span>` : ""}</span></div></div>${body}<div class="mact"><button class="btn" data-close>Close</button></div>`;
+  b.innerHTML = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div class="pfh">${avHtml(p.avatar, "av lg")}<div><h2 class="pfname" style="margin:0">${esc(p.username)}${p.is_me ? " (you)" : ""}${typeof p.streak === "number" ? `<span class="streak pf ${streakIcon(p.streak).m ? "has-ms" : ""}" title="${p.streak} day streak. Best: ${p.best_streak} day${p.best_streak === 1 ? "" : "s"}">${streakIcon(p.streak).html}${p.streak}<small>best ${p.best_streak}</small></span>` : ""}</h2><span style="color:var(--mute)">${esc(p.country || "Country hidden")}${p.is_friend ? ` · <span style="color:var(--blue);font-weight:600">Friend</span>` : ""}</span></div></div>${body}<div class="mact"><button class="btn" data-close>Close</button></div>`;
   b.classList.toggle("wide", !!p.stats);
   closeAll(); $("pfOv").classList.remove("hide");
   if (p.is_friend && !p.is_me) showRecord(p.username, $("vsRec"));
