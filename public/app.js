@@ -627,8 +627,26 @@ const posterTile = f => {
   const art = f.poster
     ? `<img src="${POSTER}${esc(f.poster)}" alt="${meta}" loading="lazy" decoding="async">`
     : `<span class="noposter">${esc(f.title)}</span>`;
-  return `<figure class="poster" tabindex="0" title="${meta} · ${times}">${art}<figcaption><b>${esc(f.title)}</b>${f.year ? `<span>${f.year}</span>` : ""}<span>${times}</span></figcaption></figure>`;
+  return `<figure class="poster" tabindex="0" data-film="${f.id}" title="${meta} · ${times}">${art}<figcaption><b>${esc(f.title)}</b>${f.year ? `<span>${f.year}</span>` : ""}<span>${times}</span></figcaption></figure>`;
 };
+// Opening a poster: a bigger poster with what the film is about, its age rating and its average rating.
+async function openFilm(id, img) {
+  if (!id) return;
+  const box = $("filmBox");
+  box.innerHTML = `<div class="xwrap"><button class="xbtn" data-fclose aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div class="fd"><div class="fdp">${img ? `<img src="${img.src.replace("/w185/", "/w500/")}" alt="">` : ""}</div><div class="fdt"><p class="note">Loading…</p></div></div>`;
+  $("filmOv").classList.remove("hide");
+  let f;
+  try { f = await rpc("film_details", { p_id: id }); } catch (e) { box.querySelector(".fdt").innerHTML = `<p class="note">${esc(e.message)}</p>`; return; }
+  if (!f) return;
+  const bits = [f.year, f.runtime ? `${Math.floor(f.runtime / 60) ? Math.floor(f.runtime / 60) + "h " : ""}${f.runtime % 60}m` : null].filter(Boolean).join(" · ");
+  const stars = f.rating != null ? `<span class="fdr" title="Average rating on TMDB"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.3l-5.9 3.2 1.3-6.5L2.5 9.4l6.6-.8z"/></svg>${Number(f.rating).toFixed(1)}<small>/10</small></span>` : "";
+  const cert = f.cert ? `<span class="fdc" title="Age rating">${esc(f.cert)}</span>` : "";
+  box.querySelector(".fdp").innerHTML = f.poster ? `<img src="https://image.tmdb.org/t/p/w500${esc(f.poster)}" alt="Poster for ${esc(f.title)}">` : `<span class="noposter">${esc(f.title)}</span>`;
+  box.querySelector(".fdt").innerHTML = `<h2>${esc(f.title)}</h2>${bits ? `<p class="fdm">${esc(bits)}</p>` : ""}${stars || cert ? `<div class="fdb">${cert}${stars}</div>` : ""}<p class="fdo">${f.overview ? esc(f.overview) : "No summary available yet."}</p><p class="fds">Details from TMDB</p>`;
+}
+$("filmOv").addEventListener("click", e => { if (e.target === $("filmOv") || e.target.closest("[data-fclose]")) $("filmOv").classList.add("hide"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("filmOv").classList.contains("hide")) { e.stopImmediatePropagation(); $("filmOv").classList.add("hide"); } }, true);
+$("pfBox").addEventListener("keydown", e => { const tile = e.target.closest && e.target.closest(".poster"); if (tile && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openFilm(+tile.dataset.film, tile.querySelector("img")); } });
 async function loadFilms(reset) {
   const st = filmsState; if (!st) return;
   if (reset) { st.offset = 0; $("posters").innerHTML = `<p class="note" style="grid-column:1/-1">Loading films…</p>`; }
@@ -653,7 +671,7 @@ $("pfBox").addEventListener("click", async e => {
   const t = e.target, n = $("pfBox").dataset.name;
   if (t.id === "fmore") { loadFilms(false); return; }
   const tile = t.closest(".poster");
-  if (tile) { document.querySelectorAll(".poster.on").forEach(x => x !== tile && x.classList.remove("on")); tile.classList.toggle("on"); return; }
+  if (tile) { openFilm(+tile.dataset.film, tile.querySelector("img")); return; }
   if (t.closest("[data-close]")) { closeAll(); return; }
   try {
     if (t.closest("[data-padd]")) { const r = await rpc("send_friend_request", { p_username: n }); toast(r === "accepted" ? `You and ${n} are now friends` : `Friend request sent to ${n}`); await loadFriends(); openProfile(n); loadBoard(); return; }

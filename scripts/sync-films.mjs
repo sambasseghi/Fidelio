@@ -122,6 +122,16 @@ async function supabase(table, rows, prefer, onConflict) {
   }
 }
 
+// Age rating: the UK one if there is one, otherwise the US one.
+function certFor(rd) {
+  for (const c of ["GB", "US"]) {
+    const r = (rd?.results || []).find(x => x.iso_3166_1 === c);
+    const cert = (r?.release_dates || []).map(x => (x.certification || "").trim()).find(Boolean);
+    if (cert) return c === "US" ? `${cert} (US)` : cert;
+  }
+  return null;
+}
+
 async function main() {
   if (!TMDB_TOKEN || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     throw new Error("Missing TMDB_TOKEN, SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
@@ -152,7 +162,7 @@ async function main() {
   console.log(`Found ${found.size}. Fetching details…`);
   let done = 0;
   const films = (await pool([...found.keys()], async id => {
-    const d = await tmdb(`/movie/${id}?language=en-US&append_to_response=alternative_titles`);
+    const d = await tmdb(`/movie/${id}?language=en-US&append_to_response=alternative_titles,release_dates`);
     if (++done % 500 === 0) console.log(`  ${done} done`);
     if (!d || d.adult || !d.title) return null;
     return {
@@ -163,6 +173,10 @@ async function main() {
       year: d.release_date ? Number(d.release_date.slice(0, 4)) : null,
       votes: d.vote_count || 0,
       poster: d.poster_path || null,
+      overview: d.overview || null,
+      rating: d.vote_count ? Math.round((d.vote_average || 0) * 10) / 10 : null,
+      runtime: d.runtime || null,
+      cert: certFor(d.release_dates),
       collection: d.belongs_to_collection?.name || null,
       alt_titles: (d.alternative_titles?.titles || [])
         .filter(t => ["GB", "US"].includes(t.iso_3166_1))
@@ -173,7 +187,7 @@ async function main() {
   const names = buildNames(films);
   console.log(`Saving ${films.length} films and ${names.length} names to Supabase…`);
   const now = new Date().toISOString();
-  await supabase("films", films.map(f => ({ id: f.id, title: f.title, year: f.year, votes: f.votes, poster: f.poster, updated_at: now })), "resolution=merge-duplicates");
+  await supabase("films", films.map(f => ({ id: f.id, title: f.title, year: f.year, votes: f.votes, poster: f.poster, overview: f.overview, rating: f.rating, cert: f.cert, runtime: f.runtime, updated_at: now })), "resolution=merge-duplicates");
   await supabase("film_names", names.map(n => ({ ...n, source: "tmdb" })), "resolution=ignore-duplicates", "film_id,name");
   console.log("Updating the film index the site downloads…");
   const res = await fetch(`${SUPABASE_URL.trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "")}/rest/v1/rpc/refresh_film_index`, {

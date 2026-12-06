@@ -207,6 +207,17 @@ as $$
              from film_keys))
 $$;
 
+-- Extra details shown when a poster is opened on a profile.
+alter table public.films add column if not exists overview text;
+alter table public.films add column if not exists rating numeric(3,1);
+alter table public.films add column if not exists cert text;
+alter table public.films add column if not exists runtime int;
+
+create or replace function public.film_details(p_id bigint) returns json
+language sql stable security definer set search_path = public
+as $$ select json_build_object('id', id, 'title', title, 'year', year, 'poster', poster,
+  'overview', overview, 'rating', rating, 'cert', cert, 'runtime', runtime) from films where id = p_id $$;
+
 -- Poster for one film, shown under the box after a correct answer.
 create or replace function public.film_poster(p_id bigint) returns text
 language sql stable security definer set search_path = public
