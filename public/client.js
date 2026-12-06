@@ -15,12 +15,29 @@ const listeners = [];
 let session = load();
 let refreshing = null;
 
-function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
-function save(s) {
-  session = s;
-  try { s ? localStorage.setItem(KEY, JSON.stringify(s)) : localStorage.removeItem(KEY); } catch (e) {}
-  listeners.forEach(f => f(!!s));
+// "Stay signed in" keeps the session in localStorage, which lasts until you sign out.
+// Without it the session lives in sessionStorage and ends when the browser is closed.
+const REM = "fidelio_remember";
+const remember = () => { try { return localStorage.getItem(REM) !== "0"; } catch (e) { return true; } };
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || "null"); } catch (e) { return null; }
 }
+function save(s) {
+  const was = !!session;
+  session = s;
+  try {
+    localStorage.removeItem(KEY); sessionStorage.removeItem(KEY);
+    if (s) (remember() ? localStorage : sessionStorage).setItem(KEY, JSON.stringify(s));
+  } catch (e) {}
+  if (was !== !!s) listeners.forEach(f => f(!!s));
+}
+// another tab may sign in, sign out or refresh the session
+addEventListener("storage", e => {
+  if (e.key !== KEY) return;
+  const was = !!session;
+  session = load();
+  if (was !== !!session) listeners.forEach(f => f(!!session));
+});
 const toSession = d => ({
   access_token: d.access_token,
   refresh_token: d.refresh_token,
@@ -39,22 +56,31 @@ const FRIENDLY = [
 ];
 const friendly = m => (FRIENDLY.find(([r]) => r.test(m)) || [0, m])[1];
 
-async function token() {
+const fresh = s => s && s.expires_at - 60 > Date.now() / 1000;
+async function token(force) {
   if (!session) return null;
-  if (session.expires_at - 60 > Date.now() / 1000) return session.access_token;
+  if (!force && fresh(session)) return session.access_token;
+  // another tab may have refreshed it already
+  const stored = load();
+  if (stored && stored.refresh_token !== session.refresh_token && fresh(stored)) { session = stored; return session.access_token; }
   refreshing ||= fetch(`${base}/auth/v1/token?grant_type=refresh_token`, {
     method: "POST",
     headers: headers(null),
     body: JSON.stringify({ refresh_token: session.refresh_token }),
   }).then(async r => {
-    if (!r.ok) { save(null); return null; }
-    save(toSession(await r.json()));
-    return session.access_token;
+    if (r.ok) { save(toSession(await r.json())); return session.access_token; }
+    // only sign out when the server says the sign in is really over
+    if (r.status === 400 || r.status === 401 || r.status === 403) {
+      const again = load();
+      if (again && again.refresh_token !== session.refresh_token && fresh(again)) { session = again; return session.access_token; }
+      save(null); return null;
+    }
+    return session && session.access_token; // server hiccup: keep the session and try again later
   }).catch(() => session && session.access_token).finally(() => { refreshing = null; });
   return refreshing;
 }
 
-async function req(path, { method = "GET", body, auth = true } = {}) {
+async function req(path, { method = "GET", body, auth = true, retried = false } = {}) {
   if (!configured) throw new Error("The game isn't connected to its database yet.");
   const t = auth ? await token() : null;
   let res;
@@ -69,7 +95,11 @@ async function req(path, { method = "GET", body, auth = true } = {}) {
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
   if (!res.ok) {
-    if (res.status === 401 && t) save(null);
+    // an expired session: refresh once and try again before giving up
+    if (res.status === 401 && t && !retried) {
+      const nt = await token(true);
+      if (nt) return req(path, { method, body, auth, retried: true });
+    }
     const msg = (data && (data.message || data.msg || data.error_description || data.error)) || `Something went wrong (${res.status}).`;
     const err = new Error(friendly(String(msg)));
     err.status = res.status;
@@ -83,6 +113,8 @@ export const rpc = (fn, args = {}) => req(`/rest/v1/rpc/${fn}`, { method: "POST"
 export const auth = {
   get signedIn() { return !!session; },
   onChange(f) { listeners.push(f); },
+  get remember() { return remember(); },
+  setRemember(on) { try { localStorage.setItem(REM, on ? "1" : "0"); } catch (e) {} if (session) save(session); },
   async signUp(email, password, meta) {
     const d = await req(`/auth/v1/signup?redirect_to=${encodeURIComponent(here())}`, {
       method: "POST", auth: false, body: { email, password, data: meta },

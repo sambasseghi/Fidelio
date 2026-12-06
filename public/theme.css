@@ -294,3 +294,6 @@ html.calm .flip-in { transition: none !important; }
 .confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 30; }
 
 .chip.nc { opacity: .45; text-decoration: line-through; }
+
+.pwrow2 { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.pwrow2 .chk { margin: 0 !important; }

@@ -926,6 +926,8 @@ function openM(m, info) {
   $("emailRow").classList.toggle("hide", !["up", "in", "forgot"].includes(m));
   $("passRow").classList.toggle("hide", !["up", "in", "reset"].includes(m));
   $("forgotRow").classList.toggle("hide", m !== "in");
+  $("stayRow").classList.toggle("hide", !["in", "up"].includes(m));
+  $("uStay").checked = auth.remember;
   $("upOnly").classList.toggle("hide", m !== "up");
   $("suCancel").classList.toggle("hide", m === "check");
   $("passLbl").textContent = m === "reset" ? "New password" : "Password";
@@ -962,6 +964,7 @@ $("suForm").onsubmit = async e => {
   go.disabled = true;
   try {
     if (mMode === "in") {
+      auth.setRemember($("uStay").checked);
       await auth.signIn(em, pw);
       closeAll(); await afterSignIn(); toast(`Welcome back, ${me ? me.username : ""}`);
     } else if (mMode === "forgot") {
@@ -976,6 +979,7 @@ $("suForm").onsubmit = async e => {
       if (!$("uAge").checked) throw new Error("You need to be 13 or older to create an account. You can still play as a guest.");
       if (!$("uTerms").checked) throw new Error("Please agree to the Terms of use to create an account.");
       if (!(await rpc("username_available", { p_username: n }))) throw new Error("That username is taken or not allowed. Please try another.");
+      auth.setRemember($("uStay").checked);
       const r = await auth.signUp(em, pw, { username: n, avatar: pickAv, country: $("uCountry").value, age_ok: true });
       if (r.signedIn) { closeAll(); await afterSignIn(); toast(`Welcome to Fidelio, ${n}`); }
       else openM("check", `We've sent a confirmation link to <b>${esc(em)}</b>. Click it to finish creating your account.${local.get("pending", null) ? " Your last score will be saved when you do." : ""}<br><button type="button" class="link" data-resend style="padding:0;min-height:32px">Didn't get it? Send again</button>`);
