@@ -682,7 +682,6 @@ async function finish(timeUp) {
 // Films the player had never named before. Accounts are checked against every past game,
 // guests against the films this browser has seen them name.
 async function showNewFilms(g, r) {
-  const el = $("endNew"); el.classList.add("hide");
   if (!r.films || !r.films.length) return;
   let titles = null, first = false;
   if (me && r.saved) {
@@ -696,11 +695,6 @@ async function showNewFilms(g, r) {
   if (!titles || !titles.length || first || pending.id !== g.id) return;
   const set = new Set(titles.map(t => t.toLowerCase()));
   document.querySelectorAll("#endChips .chip").forEach(c => { if (set.has(c.textContent.toLowerCase())) { c.classList.add("new"); c.title = "First time you've named this film"; } });
-  const n = titles.length, show = titles.slice(0, 3).map(t => `<b>${esc(t)}</b>`);
-  el.innerHTML = `<span class="nf-ic" aria-hidden="true">★</span>${n === 1 ? `New for you! ${show[0]} is a film you've never named before.`
-    : `${n} films you've never named before${n > 3 ? ", including " : ": "}${show.slice(0, -1).join(", ")} and ${show[show.length - 1]}.`}`;
-  el.classList.remove("hide");
-  sfx.ticket();
 }
 // Confetti from both sides of the screen in cinema colours. Skipped when animations are reduced.
 function confetti() {
