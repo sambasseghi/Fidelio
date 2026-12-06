@@ -64,6 +64,7 @@ create table if not exists public.film_names (
 );
 create index if not exists film_names_key on public.film_names (key);
 create index if not exists film_names_len on public.film_names (key_len, digits);
+create index if not exists film_names_prefix on public.film_names (key text_pattern_ops);
 
 create table if not exists public.profiles (
   id           uuid primary key references auth.users(id) on delete cascade,
@@ -319,6 +320,38 @@ begin
     return json_build_object('status', 'dup', 'title', m.title, 'year', m.year, 'count', g.score);
   end if;
   update games set found_ids = found_ids || m.film_id, score = score + 1 where id = g.id;
+  return json_build_object('status', 'ok', 'title', m.title, 'year', m.year, 'count', g.score + 1);
+end $$;
+
+-- Checks an answer while the player is still typing. Only exact matches count,
+-- so half typed titles never score. If a longer title also starts with what
+-- they've typed, like "Alien" and "Aliens", it waits for them to pause first.
+create or replace function public.auto_guess(p_game uuid, p_guess text, p_force boolean default false) returns json
+language plpgsql volatile security definer set search_path = public
+as $$
+declare g games; k text := public.fid_key(p_guess); m record;
+begin
+  select * into g from games where id = p_game for update;
+  if not found then raise exception 'Game not found.'; end if;
+  if g.user_id is not null and g.user_id is distinct from auth.uid() then raise exception 'Not your game.'; end if;
+  if g.finished_at is not null or now() > g.ends_at + interval '2 seconds' then
+    return json_build_object('status', 'over', 'count', g.score);
+  end if;
+  if length(k) < 2 or length(p_guess) > 200 then return json_build_object('status', 'none', 'count', g.score); end if;
+  select f.id as film_id, f.title, f.year, f.votes into m
+  from film_names fn join films f on f.id = fn.film_id
+  where fn.key = k order by fn.prio, f.votes desc limit 1;
+  if m.film_id is null then return json_build_object('status', 'none', 'count', g.score); end if;
+  -- only wait for longer titles that are reasonably well known, so Titanic doesn't wait for Titanic II
+  if not p_force and exists (select 1 from film_names fn2 join films f2 on f2.id = fn2.film_id
+                            where fn2.key like k || '%' and fn2.key <> k and fn2.film_id <> m.film_id
+                              and f2.votes >= m.votes / 10) then
+    return json_build_object('status', 'wait', 'count', g.score);
+  end if;
+  if m.film_id = any (g.found_ids) then
+    return json_build_object('status', 'dup', 'title', m.title, 'year', m.year, 'count', g.score);
+  end if;
+  update games set found_ids = found_ids || m.film_id, score = score + 1, guesses = guesses + 1 where id = g.id;
   return json_build_object('status', 'ok', 'title', m.title, 'year', m.year, 'count', g.score + 1);
 end $$;
 
@@ -697,6 +730,7 @@ grant execute on function
   public.username_available(text),
   public.start_game(int),
   public.submit_guess(uuid, text),
+  public.auto_guess(uuid, text, boolean),
   public.finish_game(uuid),
   public.leaderboard(int, text, int, int, text),
   public.leaderboard_meta(int, text),

@@ -174,23 +174,49 @@ function step() {
   $("bar").style.width = Math.max(0, left / game.dur * 100) + "%";
   if (left <= 0) finish(true);
 }
+function showResult(v, r, g) {
+  const fb = $("fb");
+  if (r.status === "ok") {
+    fb.textContent = v.trim().toLowerCase() === r.title.toLowerCase() ? `✓ ${r.title}` : `✓ Counted as ${r.title}`;
+    fb.className = "fb ok";
+    const c = document.createElement("span"); c.className = "chip"; c.textContent = r.title; $("chips").prepend(c);
+  } else if (r.status === "dup") { fb.textContent = `Already got ${r.title}`; fb.className = "fb dup"; }
+  else if (r.status === "none") { fb.textContent = `"${v.trim()}" isn't on our film list`; fb.className = "fb no"; }
+  else if (r.status === "over") { finish(true); }
+  if (typeof r.count === "number" && r.count >= g.count) { g.count = r.count; $("cnt").textContent = r.count; }
+}
 async function guess(v, g) {
   if (g.over) return;
-  const fb = $("fb");
-  try {
-    const r = await rpc("submit_guess", { p_game: g.id, p_guess: v });
-    if (r.status === "ok") {
-      fb.textContent = v.trim().toLowerCase() === r.title.toLowerCase() ? `✓ ${r.title}` : `✓ Counted as ${r.title}`;
-      fb.className = "fb ok";
-      const c = document.createElement("span"); c.className = "chip"; c.textContent = r.title; $("chips").prepend(c);
-    } else if (r.status === "dup") { fb.textContent = `Already got ${r.title}`; fb.className = "fb dup"; }
-    else if (r.status === "none") { fb.textContent = `"${v.trim()}" isn't on our film list`; fb.className = "fb no"; }
-    else if (r.status === "over") { finish(true); }
-    if (typeof r.count === "number") { g.count = r.count; $("cnt").textContent = r.count; }
-  } catch (e) { fb.textContent = e.message; fb.className = "fb no"; }
+  try { showResult(v, await rpc("submit_guess", { p_game: g.id, p_guess: v }), g); }
+  catch (e) { $("fb").textContent = e.message; $("fb").className = "fb no"; }
 }
+// Correct answers count as soon as they're typed, without pressing Enter.
+// If a longer title starts the same way, like Alien and Aliens, it waits for a short pause.
+let autoT = 0;
+async function autoCheck(v, force) {
+  const g = game;
+  if (!g || g.over || $("gIn").value !== v) return;
+  let r;
+  try { r = await rpc("auto_guess", { p_game: g.id, p_guess: v, p_force: force }); } catch (e) { return; }
+  if (g.over) return;
+  if (r.status === "wait") {
+    if ($("gIn").value === v) { clearTimeout(autoT); autoT = setTimeout(() => autoCheck(v, true), 900); }
+    return;
+  }
+  if (r.status === "ok" || r.status === "dup") {
+    if ($("gIn").value === v) $("gIn").value = "";
+    showResult(v, r, g);
+  } else if (r.status === "over") finish(true);
+}
+$("gIn").addEventListener("input", () => {
+  clearTimeout(autoT);
+  const v = $("gIn").value;
+  if (!v.trim() || !game || game.over) return;
+  autoT = setTimeout(() => autoCheck(v, false), 200);
+});
 $("gForm").onsubmit = e => {
   e.preventDefault();
+  clearTimeout(autoT);
   const v = $("gIn").value;
   if (!v.trim() || !game || game.over) return;
   $("gIn").value = "";
