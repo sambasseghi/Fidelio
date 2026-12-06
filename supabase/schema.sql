@@ -198,9 +198,12 @@ as $$
 declare n int;
 begin
   delete from film_names fn using films f
-  where f.id = fn.film_id and fn.prio > 1
-    and (fn.key ~ '^[0-9]*$'
-         or (fn.digits <> '' and fn.digits <> regexp_replace(public.fid_key(f.title), '\D', '', 'g')));
+  where f.id = fn.film_id
+    and ((fn.prio > 1
+          and (fn.key_len <= 1 or fn.key ~ '^[0-9]*$'
+               or (fn.digits <> '' and fn.digits <> regexp_replace(public.fid_key(f.title), '\D', '', 'g'))))
+         -- a one character title only counts when the film is well known: M, X and 9
+         or (fn.key_len <= 1 and f.votes < 2000));
   get diagnostics n = row_count;
   return n;
 end $$;
