@@ -472,3 +472,7 @@ html.calm .flip-in { transition: none !important; }
 .ipost { font-size: 0; color: transparent; background: #140c08; min-height: 20px; }
 .dvs span { white-space: nowrap; }
 .codein.otp { letter-spacing: .35em; font-size: 22px; text-align: center; }
+.unbox label { display: block; margin: 4px 0 6px; font-weight: 600; }
+.unbox input { width: 100%; }
+.uncred { margin: 0; }
+.uncred b { font-family: "Bebas Neue", sans-serif; font-size: 26px; color: var(--bulb); margin-right: 4px; vertical-align: -3px; }

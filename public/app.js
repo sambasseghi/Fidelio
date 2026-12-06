@@ -1023,6 +1023,7 @@ async function openProfile(name) {
       + `<p class="films-prog" id="fprog"></p><div class="films-bar"><i id="fbar"></i></div><div class="posters" id="posters"></div><button class="btn hide" id="fmore" style="width:100%;margin-top:10px">Show more</button>`;
     if (p.is_friend && !p.is_me) body += `<div class="vsbox"><div><h3 style="margin:0">Versus</h3><p class="vsrec" id="vsRec">Loading your record…</p></div><button class="btn primary" data-vs>Challenge</button></div>`;
     if (p.is_friend) body += `<p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report</button> <button class="link" data-rm>Remove friend</button></p><div id="repBox"></div>`;
+    if (p.is_me) body += `<h3>Username</h3><div id="unBox"><button class="btn" data-un>Change username</button></div>`;
     if (p.is_me) body += `<h3>Profile picture</h3><div class="avs" id="pfAvs">${AVS.map((a, i) => `<button type="button" aria-pressed="${i === p.avatar}" data-pa="${i}" style="background:${a[1]}" aria-label="Avatar ${i + 1}"><svg><use href="#${a[0]}"/></svg></button>`).join("")}</div>`;
     if (p.is_me) body += `<h3>Privacy</h3><label class="chk"><input type="checkbox" id="showC" ${p.show_country ? "checked" : ""}> <span>Show my country on leaderboards<br><small style="color:var(--mute)">Off by default. Country boards still count you either way. Friends can always see it.</small></span></label>`
       + `<h3>Your data</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-copy>Copy my data</button><button class="btn danger" data-del>Delete account</button></div><div id="delBox"></div>`;
@@ -1166,6 +1167,35 @@ $("pfBox").addEventListener("click", async e => {
       const reason = (document.querySelector('input[name="rr"]:checked') || {}).value || "other";
       await rpc("report_player", { p_username: n, p_reason: reason, p_details: $("repTxt").value.trim() || null });
       $("repBox").innerHTML = ""; toast("Thanks. We'll review this report."); return;
+    }
+    if (t.closest("[data-un]")) {
+      const info = await rpc("username_change_info");
+      const box = $("unBox"); sfx.flap();
+      if (!info.credits) {
+        const when = new Date(info.next_at).toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+        box.innerHTML = `<div class="confirm unbox"><p class="uncred"><b>0</b> name changes left</p><p class="note" style="margin:4px 0 0">You get one name change a week. Your next one is ready on ${esc(when)}.</p><div class="mact"><button class="btn" data-unx>OK</button></div></div>`;
+        return;
+      }
+      box.innerHTML = `<div class="confirm unbox"><p class="uncred"><b>1</b> name change left</p><p class="note" style="margin:4px 0 8px">You get one name change a week and they don't build up. Nobody else can have the same name.</p>
+        <label for="unIn">New username</label><input id="unIn" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(me.username)}">
+        <p class="vserr" id="unErr"></p><div class="mact"><button class="btn" data-unx>Cancel</button><button class="btn primary" data-uns>Change username</button></div></div>`;
+      const i = $("unIn"); i.focus(); i.select();
+      i.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); document.querySelector("[data-uns]").click(); } };
+      return;
+    }
+    if (t.closest("[data-unx]")) { $("unBox").innerHTML = `<button class="btn" data-un>Change username</button>`; return; }
+    if (t.closest("[data-uns]")) {
+      const n = $("unIn").value.trim(), err = $("unErr"), go = t.closest("[data-uns]");
+      if (!/^[A-Za-z0-9_]{3,16}$/.test(n)) { err.textContent = "Usernames need 3 to 16 letters, numbers or underscores."; return; }
+      if (n === me.username) { err.textContent = "That's already your username."; return; }
+      go.disabled = true;
+      try {
+        const r = await rpc("change_username", { p_username: n });
+        me.username = r.username; renderHdr(); loadBoard(); loadFriends();
+        toast(`You're now ${r.username}`); sfx.correct();
+        openProfile(r.username);
+      } catch (x) { err.textContent = x.message; go.disabled = false; }
+      return;
     }
     const pa = t.closest("[data-pa]");
     if (pa) {
@@ -1409,7 +1439,7 @@ function openFriendsPlay(opts = {}) {
 function renderFriendsPlay() {
   const box = $("vsBox"), m = vsPick.mode, s = vsPick[m];
   const presets = { race: [60, 180, 300, 600], turns: [10, 20, 30, 60], imposter: [15, 20, 30, 45] };
-  const nameRow = me ? "" : `<label for="vsName">Your name</label><input id="vsName" maxlength="16" placeholder="What should others call you?" value="${esc(vsPick.name)}" autocomplete="nickname">`;
+  const nameRow = me ? "" : `<label for="vsName">Nickname</label><input id="vsName" maxlength="16" placeholder="What should others call you?" value="${esc(vsPick.name)}" autocomplete="nickname"><p class="note" style="margin:6px 0 0">You're playing as a guest. Your nickname isn't an account. It's just what everyone in the room sees. <button type="button" class="link" data-si style="padding:0;min-height:0">Sign in</button> to use your username.</p>`;
   const host = `
     <h3>Game mode</h3>
     <div class="vsmodes">${Object.entries(VS_MODES).map(([k, v]) => `<button type="button" class="vsmode" data-mode="${k}" aria-pressed="${k === m}"><i class="vsicon">${v.icon}</i><b>${v.name}</b><span>${v.blurb}</span></button>`).join("")}</div>
@@ -1454,7 +1484,7 @@ $("vsOv").addEventListener("click", async e => {
   const sc = t.closest("[data-sec]"); if (sc) { sfx.ticket(); vsPick[vsPick.mode] = +sc.dataset.sec; renderFriendsPlay(); return; }
   if (t.id === "vsCreate" || t.id === "vsJoin") {
     const name = $("vsName") ? $("vsName").value.trim() : null;
-    if (!me && (!name || name.length < 2)) { $("vsErr").textContent = "Please add a name of at least 2 letters."; return; }
+    if (!me && (!name || name.length < 2)) { $("vsErr").textContent = "Please pick a nickname of at least 2 letters."; $("vsName").focus(); return; }
     if (name) { vsPick.name = name; local.set("guest_name", name); }
     t.disabled = true;
     try {
