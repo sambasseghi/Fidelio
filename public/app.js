@@ -305,6 +305,16 @@ const sfx = {
     [0, .045, .085].forEach((at, i) => noise(ctx, { at, dur: .025, gain: .09 - i * .02, freq: 2200 - i * 300, q: 3 }));
     tone(ctx, { f: 420, f2: 300, at: .01, dur: .09, gain: .06, type: "triangle", attack: .002 });
   },
+  // Join: a turnstile clicking round and a small bright bell, like walking into the cinema.
+  join() {
+    const ctx = audio(); if (!ctx) return;
+    [0, .055, .11].forEach((at, i) => {
+      noise(ctx, { at, dur: .02, gain: .07, freq: 3800 - i * 400, q: 6 });
+      tone(ctx, { f: 1400 - i * 120, at, dur: .03, gain: .02, type: "square", attack: .001 });
+    });
+    tone(ctx, { f: 1567.98, at: .2, dur: .5, gain: .05, attack: .003 });
+    tone(ctx, { f: 2349.32, at: .2, dur: .35, gain: .015, attack: .003 });
+  },
   // Running out of time: a heartbeat each second with a soft tick on top.
   // It gets a little louder and higher as time runs down, and doubles up in the last five seconds.
   pulse(left, total) {
@@ -1324,6 +1334,7 @@ $("vsOv").addEventListener("input", e => {
 });
 $("vsOv").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); ($("vsCreate") || $("vsJoin")).click(); } });
 $("friendsPlay").onclick = () => { sfx.ticket(); openFriendsPlay({ tab: "host", invite: null }); };
+$("joinBtn").onclick = () => { sfx.join(); openFriendsPlay({ tab: "join", invite: null }); };
 
 // Invites and getting back into a room you're already in.
 let roomsT = 0, ROOMS = { invites: [], current: null }, vsSeen = new Set();
