@@ -297,3 +297,10 @@ html.calm .flip-in { transition: none !important; }
 
 .pwrow2 { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
 .pwrow2 .chk { margin: 0 !important; }
+
+/* House button in the top left of the results screen */
+.homeicon { position: absolute; top: 16px; left: max(16px, 3vw); z-index: 7; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 12px; border: 1px solid #c9a25a66; background: #1a100acc; color: var(--cream); cursor: pointer; transition: border-color .15s, color .15s, transform .1s; }
+.homeicon:hover { border-color: var(--brass); color: var(--bulb); }
+.homeicon:active { transform: translateY(1px); }
+@media (max-width: 600px) { .homeicon { top: 12px; left: 12px; } }
+.homeicon.hide { display: none; }

@@ -378,6 +378,7 @@ function loadIndex() {
 let game = null, tick = 0, queue = Promise.resolve(), played = 0, pending = null;
 const show = v => {
   ["home", "game", "end", "legal", "duel"].forEach(x => $(x).classList.toggle("hide", x !== v));
+  $("homeIcon").classList.toggle("hide", v !== "end");
   music.set(v === "game" || v === "duel" ? "game" : "lobby"); music.setDuck(false); neonHum.sync();
   $("foot").classList.toggle("hide", v === "game" || v === "duel");
   $("hdr").classList.toggle("hide", v === "game" || v === "duel");
@@ -802,7 +803,9 @@ function renderCta() {
 $("endBtn").onclick = () => { sfx.stop(); finish(false); };
 $("again").onclick = () => { sfx.start(); start(); };
 $("playBtn").onclick = () => { sfx.start(); start(); };
-$("homeBtn").onclick = () => { sfx.home(); show("home"); loadBoard(); };
+const goHome = () => { sfx.home(); show("home"); loadBoard(); };
+$("homeBtn").onclick = goHome;
+$("homeIcon").onclick = goHome;
 $("share").onclick = async () => {
   sfx.share();
   if (!pending) return;
