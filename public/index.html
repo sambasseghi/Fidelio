@@ -6,7 +6,8 @@
 <title>Fidelio</title>
 <meta name="description" content="Name as many films as you can before time runs out.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Serif+Display&family=Inter:wght@400;500;600;700&family=Josefin+Sans:wght@400;600;700&family=Limelight&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#120a07">
 <style>
 /* VOICE: friendly, quick, no clutter. One screen, one big button.
    IDEA: a cinema ticket stub and a velvet curtain red.
@@ -102,7 +103,7 @@ html.fx .play:hover::after{transform:translateX(120%)}
 .play small{display:block;font-size:13px;font-weight:500;opacity:.85;margin-top:6px}
 </style>
 <main id="home">
-  <div class="logo"><h1>Fidelio<span>.</span></h1><p>Name as many films as you can before time runs out</p></div>
+  <div class="logo"><div class="marquee"><h1>Fidelio<span>.</span></h1></div><p>Name as many films as you can before time runs out</p></div>
   <div class="times" id="times" role="group" aria-label="Round length"></div>
   <button class="play" id="playBtn">Play<small id="playSub">5 minute round</small></button>
 
@@ -299,6 +300,7 @@ html.fx .play:hover::after{transform:translateX(120%)}
 <div class="ov hide" id="pfOv"><div class="modal" id="pfBox"></div></div>
 <div class="toast hide" id="toast" role="status"></div>
 
+<link rel="stylesheet" href="theme.css">
 <script src="config.js"></script>
 <script defer src="vendor/gsap.min.js"></script>
 <script defer src="vendor/SplitText.min.js"></script>

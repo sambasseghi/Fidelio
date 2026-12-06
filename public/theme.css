@@ -1,0 +1,183 @@
+/* Fidelio cinema theme
+   VOICE: an old picture palace at night. Warm, theatrical, a little nostalgic.
+   IDEA: the front of a classic cinema. Neon sign, chasing marquee bulbs, velvet curtains, ticket stubs, a lit letter board.
+   COLOUR: near black brown night, tungsten amber light, neon red, velvet crimson, brass trim, cream letter board.
+   TYPE: Limelight for the neon sign, Bebas Neue for marquee letters, Josefin Sans for everything else.
+   Same palette in light and dark mode, because a cinema is always at night. */
+
+:root, :root[data-theme=light], :root[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #120a07;
+  --card: #21150e;
+  --ink: #f3e6c8;
+  --mute: #b8a07f;
+  --line: #3b2819;
+  --red: #c8202e;
+  --redink: #fff3dc;
+  --soft: #2b1c12;
+  --gold: #f2c94c;
+  --silver: #dcd6cb;
+  --bronze: #e3a26b;
+  --goldbg: #3a2811;
+  --glint: #fff8e2;
+  --blue: #9ec1ff;
+  --brass: #c9a25a;
+  --bulb: #ffd98a;
+  --neon: #ff5634;
+  --cream: #f1e2bf;
+  --velvet: #7c0d1b;
+  --wood: linear-gradient(180deg, #2a1a10, #1a100a);
+}
+
+body {
+  font-family: "Josefin Sans", "Futura", "Century Gothic", system-ui, sans-serif;
+  background:
+    radial-gradient(ellipse 70% 45% at 50% -8%, rgba(255, 176, 92, .20), transparent 70%),
+    radial-gradient(ellipse 120% 80% at 50% 120%, rgba(124, 13, 27, .25), transparent 60%),
+    #120a07;
+  background-attachment: fixed;
+}
+html.fx body { background: radial-gradient(ellipse 70% 45% at 50% -8%, rgba(255, 176, 92, .20), transparent 70%), radial-gradient(ellipse 120% 80% at 50% 120%, rgba(124, 13, 27, .25), transparent 60%), #120a07; background-attachment: fixed; }
+.fx-bg { display: none !important; }
+
+/* Velvet curtains down each side, film grain and a soft vignette over everything */
+html::before, html::after {
+  content: ""; position: fixed; top: 0; bottom: 0; width: max(16px, calc((100vw - 760px) / 2 - 40px)); max-width: 220px; z-index: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, .55), transparent 40%, rgba(0, 0, 0, .35)),
+    repeating-linear-gradient(90deg, #4a0610 0 6px, #8c1322 14px, #a8202e 18px, #6a0b17 26px, #3a040c 34px);
+  box-shadow: inset 0 -120px 120px -60px rgba(0, 0, 0, .8);
+}
+html::before { left: 0; border-right: 3px solid #c9a25a55; border-bottom-right-radius: 60% 18%; }
+html::after { right: 0; transform: scaleX(-1); border-right: 3px solid #c9a25a55; border-bottom-right-radius: 60% 18%; }
+@media (max-width: 900px) { html::before, html::after { display: none; } }
+body::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 60;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 .85  0 0 0 0 .6  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  opacity: .09; mix-blend-mode: overlay;
+}
+body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 59; box-shadow: inset 0 0 160px 40px rgba(0, 0, 0, .7); }
+.wrap { position: relative; z-index: 1; }
+
+/* Buttons, links and fields */
+.btn { background: var(--wood); border: 1px solid #c9a25a66; color: var(--cream); letter-spacing: .02em; }
+.btn:hover { border-color: var(--brass); }
+.btn.primary { background: linear-gradient(180deg, #b0182a, #7c0d1b); border-color: #e0b86a; color: #fff3dc; box-shadow: 0 0 0 1px #3d050a inset, 0 6px 16px -8px #ff3a2a; }
+.link { color: var(--bulb) !important; }
+.chk a, .foot a, .legal a { color: var(--bulb); }
+:focus-visible { outline-color: var(--bulb); }
+input, select, textarea, .search, .guess input, .modal input, .modal select { background: #140c08 !important; border-color: #5a3d22 !important; color: var(--cream) !important; }
+input::placeholder { color: #8d775a; }
+.guess input:focus { border-color: var(--bulb) !important; box-shadow: 0 0 0 3px rgba(255, 210, 120, .18), 0 0 24px rgba(255, 190, 90, .2); }
+
+/* Header */
+.who b { font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 20px; letter-spacing: .06em; color: var(--cream); }
+.badge { background: var(--neon); box-shadow: 0 0 10px var(--neon); }
+
+/* The neon sign in its marquee */
+.logo { padding-top: 6px; }
+.marquee {
+  position: relative; display: inline-block; padding: 26px 46px 22px; margin: 6px auto 0;
+  background: radial-gradient(ellipse at 50% 40%, #2c1a10, #140b06 75%);
+  border: 3px solid var(--brass); border-radius: 16px;
+  box-shadow: 0 0 0 6px #1a100a, 0 0 0 8px #c9a25a88, 0 30px 60px -30px #000, inset 0 0 40px rgba(0, 0, 0, .8);
+}
+.marquee .bulb { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff8e0, var(--bulb) 45%, #c98a2c); box-shadow: 0 0 6px 2px rgba(255, 200, 110, .75), 0 0 16px 4px rgba(255, 170, 70, .35); }
+.logo h1, html.fx .logo h1 {
+  font-family: "Limelight", "Bebas Neue", Georgia, serif !important; font-weight: 400; font-size: clamp(46px, 11vw, 78px); line-height: 1; letter-spacing: .05em;
+  color: #ffe9dc; overflow: visible; padding: 0;
+  text-shadow: 0 0 2px #fff, 0 0 6px #ffb39a, 0 0 14px var(--neon), 0 0 30px var(--neon), 0 0 56px #ff2a14, 0 0 90px rgba(255, 42, 20, .55);
+}
+.logo h1 span { color: #ffe9dc !important; }
+.fx-word { color: inherit; }
+.logo p { font-size: 13px; letter-spacing: .22em; text-transform: uppercase; color: var(--mute); margin-top: 18px; }
+
+/* Ticket stub time buttons */
+.times { gap: 8px; }
+@media (max-width: 420px) { .times button, html.fx .times button { font-size: 19px; padding: 4px 10px 0 14px; } }
+.times button, html.fx .times button {
+  font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 21px; letter-spacing: .08em; line-height: 1;
+  background: var(--cream); color: #241309; border: 0; border-radius: 5px; min-width: 0; padding: 4px 14px 0 18px;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  -webkit-mask: radial-gradient(circle at 0 50%, transparent 6px, #000 6.5px) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 6px, #000 6.5px) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle at 0 50%, transparent 6px, #000 6.5px) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 6px, #000 6.5px) right / 51% 100% no-repeat;
+  background-image: linear-gradient(90deg, transparent 13px, rgba(36, 19, 9, .25) 13px 14px, transparent 14px), linear-gradient(180deg, #f6ead0, #e5d1a6);
+}
+.times button[aria-pressed=true], html.fx .times button[aria-pressed=true] {
+  background-image: linear-gradient(90deg, transparent 13px, rgba(60, 20, 0, .3) 13px 14px, transparent 14px), linear-gradient(180deg, #ffe9b0, #ffc65c);
+  color: #3a1200;
+}
+.fx-ind { background: rgba(255, 190, 90, .75) !important; filter: blur(14px); border-radius: 10px; box-shadow: none !important; }
+
+/* Play: a velvet button framed with chasing bulbs */
+.play, html.fx .play {
+  --edge: #3d050b; font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 40px; letter-spacing: .14em;
+  background: radial-gradient(ellipse at 50% 0%, #d8303d, transparent 70%), linear-gradient(180deg, #a51626, #6e0b18);
+  border: 2px solid var(--brass); padding-top: 6px; line-height: .95;
+  text-shadow: 0 2px 0 #3d050b, 0 0 18px rgba(255, 200, 140, .35);
+}
+.play small { font-family: "Josefin Sans", sans-serif; font-size: 12px; line-height: 1.2; letter-spacing: .2em; text-transform: uppercase; margin-top: 4px; opacity: .85; }
+.play::before {
+  content: ""; position: absolute; inset: 5px 10px; pointer-events: none; border-radius: 12px;
+  background:
+    radial-gradient(circle, #fff3c8 0 1.6px, var(--bulb) 2.4px, rgba(255, 190, 90, .35) 3.6px, transparent 5px) 0 0 / 16px 10px repeat-x,
+    radial-gradient(circle, #fff3c8 0 1.6px, var(--bulb) 2.4px, rgba(255, 190, 90, .35) 3.6px, transparent 5px) 0 100% / 16px 10px repeat-x;
+  animation: chase 1.1s steps(2) infinite;
+}
+@keyframes chase { to { background-position: 16px 0, -16px 100%; } }
+.play { position: relative; overflow: hidden; }
+
+/* Leaderboard: a lit letter board on a wooden frame */
+.lb, html.fx .lb { background: var(--wood); border: 2px solid var(--brass); border-radius: 12px; box-shadow: 0 0 0 5px #1a100a, 0 0 0 6px #c9a25a55, 0 30px 60px -36px #000; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.lbtop { background: linear-gradient(180deg, #fbf1d6, #ecdcb4); border-bottom: 3px solid var(--brass); box-shadow: inset 0 0 30px rgba(255, 220, 150, .6); }
+.lbtitle h2 { font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 30px; letter-spacing: .08em; color: #1d0f07; line-height: 1; padding-top: 4px; }
+.lbtop .tabs { background: rgba(60, 30, 10, .12); }
+.lbtop .tabs button { color: #5a3a1c; font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 18px; letter-spacing: .06em; padding-top: 3px; }
+.lbtop .tabs button[aria-pressed=true] { background: #1d0f07; color: var(--cream); box-shadow: none; }
+.lbtop .search { background: #fffaf0 !important; color: #1d0f07 !important; border-color: #c9a25a !important; }
+.lbtop .search::placeholder { color: #9a7f5c; }
+.row { border-bottom-color: #3b281966; }
+.row:hover { background: rgba(255, 210, 140, .05); }
+.r1, .r1:hover { background: linear-gradient(90deg, rgba(242, 201, 76, .16), rgba(242, 201, 76, .04)); }
+.sc { font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 24px; letter-spacing: .04em; color: var(--cream); }
+.rk { font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 20px; }
+.more { font-family: "Bebas Neue", sans-serif; font-size: 20px; letter-spacing: .1em; color: var(--bulb); border-top-color: #3b2819; }
+.me { background: rgba(0, 0, 0, .3); border-top: 1px solid #c9a25a55; }
+html.fx .lb::after, html.fx .card::after { background: radial-gradient(260px circle at var(--mx, -999px) var(--my, -999px), rgba(255, 200, 120, .08), transparent 70%); }
+
+/* Game */
+.timer { font-family: "Bebas Neue", sans-serif !important; font-size: clamp(64px, 16vw, 88px) !important; letter-spacing: .04em; color: #ffe2b0; text-shadow: 0 0 10px rgba(255, 190, 90, .6), 0 0 30px rgba(255, 150, 60, .35); }
+.timer.low { color: #ffd6cc; text-shadow: 0 0 8px var(--neon), 0 0 24px var(--neon), 0 0 48px #ff2a14; }
+.count b { font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 56px; color: var(--cream); }
+.count span { text-transform: uppercase; letter-spacing: .18em; font-size: 12px; }
+.bar { background: #2b1c12; height: 8px; border: 1px solid #3b2819; }
+.bar i { background: linear-gradient(90deg, #ffb347, var(--bulb)); box-shadow: 0 0 12px rgba(255, 200, 100, .6); }
+.fb.ok { color: #e8d27a; }
+.fb.no { color: #ff8a70; }
+.chip { background: linear-gradient(180deg, #f6ead0, #e5d1a6); color: #241309; border: 0; border-radius: 4px; font-weight: 600; box-shadow: 0 3px 8px -4px #000; }
+
+/* Results */
+.res p { text-transform: uppercase; letter-spacing: .2em; font-size: 13px; }
+.big { font-family: "Limelight", Georgia, serif !important; color: #ffe9dc !important; text-shadow: 0 0 2px #fff, 0 0 10px var(--neon), 0 0 26px var(--neon), 0 0 52px #ff2a14; }
+.card, html.fx .card { background: var(--wood); border: 1px solid #c9a25a66; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.card h3 { font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 22px; letter-spacing: .08em; }
+
+/* Windows */
+.ov { background: rgba(8, 4, 2, .75); }
+.modal, html.fx .modal { background: var(--wood); border: 2px solid var(--brass); box-shadow: 0 0 0 5px #1a100a, 0 0 0 6px #c9a25a55, 0 40px 80px -30px #000; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.modal h2 { font-family: "Bebas Neue", sans-serif !important; font-weight: 400; font-size: 38px !important; letter-spacing: .06em; line-height: 1; }
+.modal h3, .films-head h3 { font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 21px; letter-spacing: .08em; }
+.stats th { text-transform: uppercase; letter-spacing: .12em; font-size: 11px; }
+.lock, .confirm { background: rgba(0, 0, 0, .3); border: 1px solid #3b2819; }
+.draft { background: #3a2811; color: var(--cream); }
+.toast { background: var(--cream); color: #1d0f07; font-weight: 700; box-shadow: 0 0 24px rgba(255, 200, 120, .35); }
+.films-bar i { background: linear-gradient(90deg, #ffb347, var(--bulb)); }
+.poster:hover, .poster:focus-visible { box-shadow: 0 0 0 2px var(--bulb), 0 0 18px rgba(255, 200, 110, .35); }
+
+/* Legal pages and footer */
+.legal h1 { font-family: "Bebas Neue", sans-serif !important; font-weight: 400; font-size: 52px !important; letter-spacing: .06em; }
+.legal h2 { font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 24px; letter-spacing: .06em; }
+.foot { border-top-color: #3b2819; }
+.note { color: var(--mute); }
+
+@media (prefers-reduced-motion: reduce) { .play::before { animation: none; } }

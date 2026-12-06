@@ -1,6 +1,6 @@
 // Fidelio visual effects. Uses GSAP (gsap.com) and Lenis (lenis.darkroom.engineering).
 // Several effects are inspired by React Bits (reactbits.dev, MIT + Commons Clause):
-// SplitText, BlurText, Grainient, ClickSpark, AnimatedList, CountUp, SpotlightCard and PillNav.
+// SplitText, BlurText, ClickSpark, AnimatedList, CountUp, SpotlightCard and PillNav.
 // Everything here is decoration only. If a library fails to load, the site works exactly the same.
 (() => {
   const gsap = window.gsap;
@@ -16,28 +16,60 @@
     try { window.fxLenis = new window.Lenis({ autoRaf: true, prevent: n => !!n.closest?.("[data-lenis-prevent], .ov") }); } catch (e) {}
   }
 
-  /* Soft moving colour background with film grain, like React Bits' Grainient. */
-  const bg = document.createElement("div");
-  bg.className = "fx-bg";
-  bg.setAttribute("aria-hidden", "true");
-  bg.innerHTML = `<i class="b1"></i><i class="b2"></i><i class="b3"></i><span class="grain"></span>`;
-  document.body.prepend(bg);
-  [[".b1", 18, 12], [".b2", -14, 16], [".b3", 12, -10]].forEach(([s, x, y], i) => {
-    gsap.to(bg.querySelector(s), { xPercent: x, yPercent: y, scale: 1.15, duration: 14 + i * 4, ease: "sine.inOut", yoyo: true, repeat: -1 });
-  });
-
-  /* Logo: letters rise in one after another, then the red full stop drops in. */
+  /* The neon sign: the letters flicker on like an old cinema sign warming up,
+     and every so often one letter stutters. */
   const h1 = document.querySelector(".logo h1");
+  let chars = [];
   if (h1 && window.SplitText) {
-    const dot = h1.querySelector("span");
     const word = h1.firstChild;
     const wrap = document.createElement("b");
     wrap.className = "fx-word";
     wrap.textContent = word.textContent;
     h1.replaceChild(wrap, word);
-    const split = new window.SplitText(wrap, { type: "chars", aria: "auto" });
-    gsap.from(split.chars, { yPercent: 110, opacity: 0, rotate: 6, duration: .9, ease: "expo.out", stagger: .045, delay: .1 });
-    if (dot) gsap.from(dot, { y: -60, opacity: 0, duration: .9, ease: "bounce.out", delay: .55 });
+    chars = new window.SplitText(wrap, { type: "chars", aria: "auto" }).chars;
+    const dot = h1.querySelector("span");
+    if (dot) chars.push(dot);
+    chars.forEach((c, i) => {
+      gsap.timeline({ delay: .25 + Math.random() * .5 })
+        .set(c, { opacity: .08 })
+        .to(c, { opacity: 1, duration: .04 }).to(c, { opacity: .15, duration: .06, delay: .05 + Math.random() * .1 })
+        .to(c, { opacity: 1, duration: .04 }).to(c, { opacity: .3, duration: .05, delay: Math.random() * .2 })
+        .to(c, { opacity: 1, duration: .05 });
+    });
+    const stutter = () => {
+      const c = chars[Math.floor(Math.random() * chars.length)];
+      gsap.timeline().to(c, { opacity: .25, duration: .05 }).to(c, { opacity: 1, duration: .05 }).to(c, { opacity: .4, duration: .04, delay: .06 }).to(c, { opacity: 1, duration: .06 });
+      setTimeout(stutter, 6000 + Math.random() * 9000);
+    };
+    setTimeout(stutter, 5000);
+  }
+
+  /* Marquee bulbs around the sign, chasing round like an old picture palace. */
+  const mq = document.querySelector(".marquee");
+  if (mq) {
+    let bulbs = [];
+    const place = () => {
+      bulbs.forEach(b => b.remove());
+      const w = mq.clientWidth, h = mq.clientHeight, gap = 22, inset = 11;
+      const pts = [];
+      const W = w - inset * 2, H = h - inset * 2, per = 2 * (W + H), n = Math.max(12, Math.round(per / gap));
+      for (let i = 0; i < n; i++) {
+        let d = (i / n) * per, x, y;
+        if (d < W) { x = inset + d; y = inset; }
+        else if ((d -= W) < H) { x = w - inset; y = inset + d; }
+        else if ((d -= H) < W) { x = w - inset - d; y = h - inset; }
+        else { d -= W; x = inset; y = h - inset - d; }
+        pts.push([x, y]);
+      }
+      bulbs = pts.map(([x, y]) => { const b = document.createElement("i"); b.className = "bulb"; b.style.left = x + "px"; b.style.top = y + "px"; mq.appendChild(b); return b; });
+      gsap.killTweensOf(".marquee .bulb");
+      gsap.set(bulbs, { opacity: .3 });
+      gsap.to(bulbs, { opacity: 1, duration: .4, ease: "power1.inOut", stagger: { each: .07, repeat: -1, yoyo: true } });
+    };
+    place();
+    let rt = 0;
+    addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(place, 150); });
+    document.fonts?.ready?.then(place);
   }
   /* Tagline: words come into focus, like React Bits' BlurText. */
   const tag = document.querySelector(".logo p");
@@ -74,7 +106,7 @@
   let sparks = [], running = false;
   const size = () => { const d = devicePixelRatio || 1; cv.width = innerWidth * d; cv.height = innerHeight * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
   size(); addEventListener("resize", size);
-  const colour = () => getComputedStyle(document.documentElement).getPropertyValue("--red").trim() || "#b3123a";
+  const colour = () => getComputedStyle(document.documentElement).getPropertyValue("--bulb").trim() || "#ffd98a";
   const burst = (x, y, n = 10, len = 18, col = colour()) => {
     const t = performance.now();
     for (let i = 0; i < n; i++) sparks.push({ x, y, a: (Math.PI * 2 * i) / n + Math.random() * .3, t, len, col });
