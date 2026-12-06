@@ -204,6 +204,16 @@ const sfx = {
       tone(ctx, { f: f * 2, at: .05 + i * .065, dur: .12, gain: .015 });
     });
   },
+  // End game: the Play chime played backwards, falling gently to a soft low close, like the curtain coming down.
+  stop() {
+    streak = 0;
+    const ctx = audio(); if (!ctx) return;
+    [1046.5, 783.99, 659.25, 523.25].forEach((f, i) => {
+      tone(ctx, { f, at: i * .07, dur: .3, gain: .045 + i * .006 });
+    });
+    tone(ctx, { f: 262, f2: 196, at: .28, dur: .45, gain: .06, attack: .01 });
+    tone(ctx, { f: 98, f2: 65, at: .3, dur: .3, gain: .12, attack: .008 });
+  },
   // Running out of time: a heartbeat each second with a soft tick on top.
   // It gets a little louder and higher as time runs down, and doubles up in the last five seconds.
   pulse(left, total) {
@@ -443,7 +453,7 @@ function renderCta() {
   }
   c.innerHTML = r.best ? `<p style="margin:0"><b>Score saved.</b> Your best is ${r.best}, which ranks you #${Number(r.rank).toLocaleString()} of ${Number(r.total).toLocaleString()} on the ${r.mode} minute board.</p>` : `<p style="margin:0;color:var(--mute)">Name at least one film to get on the board.</p>`;
 }
-$("endBtn").onclick = () => finish(false);
+$("endBtn").onclick = () => { sfx.stop(); finish(false); };
 $("again").onclick = () => { sfx.start(); start(); };
 $("playBtn").onclick = () => { sfx.start(); start(); };
 $("homeBtn").onclick = () => { show("home"); loadBoard(); };
