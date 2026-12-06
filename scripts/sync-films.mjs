@@ -68,6 +68,9 @@ export function buildNames(films) {
     if (f.title.includes(":")) {
       const [a, b] = [f.title.slice(0, f.title.indexOf(":")), f.title.slice(f.title.indexOf(":") + 1)];
       for (const part of [a, b]) if (words(part) >= 2) add(f.id, part, 2);
+      // "Captain America: The First Avenger" also counts as "Captain America First Avenger"
+      const bare = b.trim().replace(/^(the|a|an)\s+/i, "");
+      if (bare !== b.trim() && bare) add(f.id, a.trim() + " " + bare, 2);
     }
     if (f.collection) {
       if (!collections.has(f.collection)) collections.set(f.collection, []);

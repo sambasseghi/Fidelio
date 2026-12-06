@@ -194,6 +194,16 @@ const sfx = {
     const ctx = audio(); if (!ctx) return;
     tone(ctx, { f: 392, dur: .08, gain: .045 });
   },
+  // Play: a soft thump and a quick, bright rising chime, like the lights going down.
+  start() {
+    streak = 0;
+    const ctx = audio(); if (!ctx) return;
+    tone(ctx, { f: 110, f2: 70, dur: .22, gain: .16, attack: .005 });
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      tone(ctx, { f, at: .05 + i * .065, dur: .32, gain: .07 - i * .008 });
+      tone(ctx, { f: f * 2, at: .05 + i * .065, dur: .12, gain: .015 });
+    });
+  },
   // Running out of time: a heartbeat each second with a soft tick on top.
   // It gets a little louder and higher as time runs down, and doubles up in the last five seconds.
   pulse(left, total) {
@@ -434,8 +444,8 @@ function renderCta() {
   c.innerHTML = r.best ? `<p style="margin:0"><b>Score saved.</b> Your best is ${r.best}, which ranks you #${Number(r.rank).toLocaleString()} of ${Number(r.total).toLocaleString()} on the ${r.mode} minute board.</p>` : `<p style="margin:0;color:var(--mute)">Name at least one film to get on the board.</p>`;
 }
 $("endBtn").onclick = () => finish(false);
-$("again").onclick = start;
-$("playBtn").onclick = start;
+$("again").onclick = () => { sfx.start(); start(); };
+$("playBtn").onclick = () => { sfx.start(); start(); };
 $("homeBtn").onclick = () => { show("home"); loadBoard(); };
 $("share").onclick = async () => {
   if (!pending) return;
