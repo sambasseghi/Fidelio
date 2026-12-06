@@ -330,10 +330,12 @@ renderSound();
 /* ---------- instant film index ----------
    The browser keeps a copy of every film name so answers are recognised the moment
    they're typed. The server still checks and records each one in the background. */
-const XMAP = { "ß": "ss", "æ": "ae", "ø": "o", "œ": "oe", "ł": "l", "đ": "d", "þ": "th", "ð": "d" };
-const fkey = t => String(t || "").toLowerCase().replace(/[ßæøœłđþð]/g, c => XMAP[c]).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+const XMAP = { "ß": "ss", "æ": "ae", "ø": "o", "œ": "oe", "ł": "l", "đ": "d", "þ": "th", "ð": "d", "ı": "i" };
+const fkey = t => String(t || "").toLowerCase().replace(/[ßæøœłđþðı]/g, c => XMAP[c]).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   .replace(/&/g, " and ").replace(/[^a-z0-9 ]/g, " ").replace(/\b(part|pt)\b/g, " ").replace(/\biii\b/g, "3").replace(/\bii\b/g, "2")
-  .replace(/\biv\b/g, "4").replace(/\btwo\b/g, "2").replace(/\bthree\b/g, "3").replace(/\s+/g, " ").trim().replace(/^(the|a|an) /, "").replace(/ /g, "");
+  .replace(/\biv\b/g, "4").replace(/\btwo\b/g, "2").replace(/\bthree\b/g, "3")
+  .replace(/\bfour\b/g, "4").replace(/\bfive\b/g, "5").replace(/\bsix\b/g, "6").replace(/\bseven\b/g, "7").replace(/\beight\b/g, "8").replace(/\bnine\b/g, "9")
+  .replace(/\b(chapter|vol|volume|episode)\s+(?=[0-9])/g, " ").replace(/\s+/g, " ").trim().replace(/^(the|a|an) /, "").replace(/ /g, "");
 let FIDX = null, FTITLE = null, indexLoading = null;
 // The film list is a few megabytes, so it's kept in IndexedDB, which has plenty of room.
 const idb = (() => {

@@ -32,6 +32,14 @@ begin
   s := regexp_replace(s, '\miv\M', '4', 'g');
   s := regexp_replace(s, '\mtwo\M', '2', 'g');
   s := regexp_replace(s, '\mthree\M', '3', 'g');
+  s := regexp_replace(s, '\mfour\M', '4', 'g');
+  s := regexp_replace(s, '\mfive\M', '5', 'g');
+  s := regexp_replace(s, '\msix\M', '6', 'g');
+  s := regexp_replace(s, '\mseven\M', '7', 'g');
+  s := regexp_replace(s, '\meight\M', '8', 'g');
+  s := regexp_replace(s, '\mnine\M', '9', 'g');
+  -- "It Chapter Two" is "It 2", "Kill Bill Vol. 2" is "Kill Bill 2"
+  s := regexp_replace(s, '\m(chapter|vol|volume|episode)\s+(?=[0-9])', ' ', 'g');
   s := btrim(regexp_replace(s, '\s+', ' ', 'g'));
   s := regexp_replace(s, '^(the|a|an) ', '');
   return replace(s, ' ', '');
@@ -182,11 +190,27 @@ create table if not exists public.fid_meta (k text primary key, v text not null)
 alter table public.fid_meta enable row level security;
 revoke all on public.fid_meta from anon, authenticated;
 
-create or replace function public.refresh_film_index() returns text
+-- Remove other names that would let a sequel count by a number it doesn't have,
+-- like "Thor 2" for Thor: The Dark World, and names that are only a number.
+create or replace function public.fid_clean_names() returns int
 language plpgsql volatile security definer set search_path = public
+as $$
+declare n int;
+begin
+  delete from film_names fn using films f
+  where f.id = fn.film_id and fn.prio > 1
+    and (fn.key ~ '^[0-9]*$'
+         or (fn.digits <> '' and fn.digits <> regexp_replace(public.fid_key(f.title), '\D', '', 'g')));
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+create or replace function public.refresh_film_index() returns text
+language plpgsql security definer set search_path = public
 as $$
 declare v text := to_char(clock_timestamp(), 'YYYYMMDDHH24MISSMS');
 begin
+  perform public.fid_clean_names();
   refresh materialized view public.film_keys;
   insert into fid_meta (k, v) values ('film_index', v) on conflict (k) do update set v = excluded.v;
   return v;
