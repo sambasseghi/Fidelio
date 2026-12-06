@@ -30,7 +30,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeAll(); 
 
 let me = null;                 // my profile when signed in
 // Player settings, saved in this browser
-const SET_DEFAULTS = { fx: .8, cd: .8, countdown: true, posters: true, facts: true, calm: false, remember: false };
+const SET_DEFAULTS = { music: .3, fx: .8, cd: .8, countdown: true, posters: true, facts: true, calm: false, remember: false };
 const S = Object.assign({}, SET_DEFAULTS, local.get("settings", {}));
 const saveSettings = () => local.set("settings", S);
 if (S.calm) document.documentElement.classList.add("calm");
@@ -155,7 +155,7 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
    Made in the browser with the Web Audio API, so there are no sound files to load.
    Correct answers play a soft bell that climbs a gentle scale as you get answers in a row,
    so it never sounds exactly the same twice. Wrong answers get a quiet, low bump. */
-let AC = null, OUT = null, FXG = null, CDG = null, streak = 0, soundOn = local.get("sound", true);
+let AC = null, OUT = null, FXG = null, CDG = null, MUG = null, streak = 0, soundOn = local.get("sound", true);
 const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
 function audio() {
   if (!soundOn) return null;
@@ -165,7 +165,7 @@ function audio() {
       const lp = AC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200;
       OUT = AC.createGain(); OUT.gain.value = .9;
       OUT.connect(lp); lp.connect(AC.destination);
-      FXG = AC.createGain(); CDG = AC.createGain(); FXG.connect(OUT); CDG.connect(OUT);
+      FXG = AC.createGain(); CDG = AC.createGain(); MUG = AC.createGain(); FXG.connect(OUT); CDG.connect(OUT); MUG.connect(OUT);
       applyVolume();
     }
     if (AC.state === "suspended") AC.resume();
@@ -173,7 +173,11 @@ function audio() {
   } catch (e) { return null; }
 }
 // volume sliders feel more even when squared
-function applyVolume() { if (FXG) { FXG.gain.value = S.fx * S.fx * 1.2; CDG.gain.value = S.cd * S.cd * 1.2; } }
+function applyVolume() {
+  if (!FXG) return;
+  FXG.gain.value = S.fx * S.fx * 1.2; CDG.gain.value = S.cd * S.cd * 1.2;
+  MUG.gain.setTargetAtTime(S.music * S.music * .9 * (music.duck ? .45 : 1), AC.currentTime, .2);
+}
 function tone(ctx, { f, f2, type = "sine", at = 0, dur, gain, attack = .004, bus }) {
   const t0 = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type;
@@ -187,7 +191,7 @@ function tone(ctx, { f, f2, type = "sine", at = 0, dur, gain, attack = .004, bus
 }
 // A burst of filtered noise, for papery sounds
 let NOISE = null;
-function noise(ctx, { at = 0, dur, gain, freq, q = 1, type = "bandpass", sweep }) {
+function noise(ctx, { at = 0, dur, gain, freq, q = 1, type = "bandpass", sweep, bus }) {
   if (!NOISE) {
     NOISE = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = NOISE.getChannelData(0);
@@ -200,7 +204,7 @@ function noise(ctx, { at = 0, dur, gain, freq, q = 1, type = "bandpass", sweep }
   g.gain.setValueAtTime(.0001, t0);
   g.gain.exponentialRampToValueAtTime(gain, t0 + .004);
   g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
-  src.connect(f); f.connect(g); g.connect(FXG || OUT);
+  src.connect(f); f.connect(g); g.connect(bus || FXG || OUT);
   src.start(t0, Math.random() * .5); src.stop(t0 + dur + .02);
 }
 const sfx = {
@@ -283,6 +287,26 @@ const sfx = {
     tone(ctx, { f: 130.81, f2: 128, at: .82, dur: 1.2, gain: .12, attack: .01 });
     [2093, 2637, 3136, 2637, 3520].forEach((f, i) => tone(ctx, { f, at: .9 + i * .09, dur: .25, gain: .02 }));
   },
+  // The neon sign flickering: a mains hum that cuts in and out, with a few small electric crackles.
+  neon(big) {
+    if (!AC || AC.state !== "running" || !soundOn) return;
+    const ctx = AC, t0 = ctx.currentTime, len = big ? 1.1 : .35;
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = "sawtooth"; o.frequency.value = 100; o2.type = "square"; o2.frequency.value = 200.6;
+    lp.type = "lowpass"; lp.frequency.value = 900; lp.Q.value = 2;
+    g.gain.setValueAtTime(.0001, t0);
+    // the hum stutters with the light
+    const steps = big ? 9 : 4;
+    for (let i = 0; i < steps; i++) {
+      const at = t0 + (i / steps) * len, on = i % 2 === 0;
+      g.gain.setTargetAtTime(on ? .028 + Math.random() * .02 : .002, at, .008);
+    }
+    g.gain.setTargetAtTime(.0001, t0 + len, .05);
+    o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(FXG);
+    o.start(t0); o2.start(t0); o.stop(t0 + len + .3); o2.stop(t0 + len + .3);
+    const sparks = big ? 6 : 2 + (Math.random() * 2 | 0);
+    for (let i = 0; i < sparks; i++) noise(ctx, { at: Math.random() * len, dur: .012 + Math.random() * .025, gain: .05 + Math.random() * .05, freq: 3000 + Math.random() * 4000, q: 1.5, type: "bandpass" });
+  },
   // Running out of time: a heartbeat each second with a soft tick on top.
   // It gets a little louder and higher as time runs down, and doubles up in the last five seconds.
   pulse(left, total) {
@@ -363,6 +387,7 @@ function loadIndex() {
 let game = null, tick = 0, queue = Promise.resolve(), played = 0, pending = null;
 const show = v => {
   ["home", "game", "end", "legal", "duel"].forEach(x => $(x).classList.toggle("hide", x !== v));
+  music.set(v === "game" || v === "duel" ? "game" : "lobby"); music.setDuck(false);
   $("foot").classList.toggle("hide", v === "game" || v === "duel");
   $("hdr").classList.toggle("hide", v === "game" || v === "duel");
   fire("fid:view", v);
@@ -393,6 +418,7 @@ function step() {
   $("timer").textContent = fmt(left);
   const low = S.countdown && left > 0 && secs <= warn;
   $("timer").classList.toggle("low", low);
+  music.setDuck(low);
   if (low && secs !== game.beat) { game.beat = secs; sfx.pulse(secs, warn); }
   $("bar").style.width = Math.max(0, left / game.dur * 100) + "%";
   if (left <= 0) finish(true);
@@ -583,6 +609,109 @@ function showFact() {
   local.set("facts", [...seen, i].slice(-Math.floor(all.length * .8)));
   el.innerHTML = `<b>Did you know?</b> ${esc(all[i])}`;
 }
+/* ---------- music ----------
+   Two pieces made up live in the browser, so they never loop the same way twice.
+   Lobby: slow, warm cinema foyer jazz. Chords wander, a soft vibraphone plays a few notes now and then.
+   Game: a light, driving pulse with plucked arpeggios. Changes pattern every few bars.
+   Starts quiet, fades between the two, and steps back when the countdown warning plays. */
+const music = (() => {
+  const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
+  // chords as MIDI notes, with where each one likes to go next
+  const LOBBY = {
+    bpm: 70,
+    chords: { I: [62, 66, 69, 73], vi: [59, 62, 66, 69], ii: [64, 67, 71, 74], V: [57, 61, 64, 67], IV: [67, 71, 74, 78], iii: [66, 69, 73, 76], bVII: [60, 64, 67, 71] },
+    next: { I: ["vi", "ii", "IV", "iii"], vi: ["ii", "IV", "V"], ii: ["V", "V", "bVII"], V: ["I", "I", "vi"], IV: ["I", "ii", "V", "bVII"], iii: ["vi", "IV"], bVII: ["I", "IV"] },
+    scale: [62, 64, 66, 69, 71, 74, 76, 78, 81],
+  };
+  const GAME = {
+    bpm: 112,
+    chords: { i: [57, 60, 64], VI: [53, 57, 60], III: [60, 64, 67], VII: [55, 59, 62], iv: [62, 65, 69], V: [52, 56, 59] },
+    next: { i: ["VI", "VII", "iv", "III"], VI: ["III", "VII", "iv"], III: ["VII", "VI", "iv"], VII: ["i", "III", "VI"], iv: ["V", "i", "VI"], V: ["i", "i", "VI"] },
+  };
+  let track = null, want = "lobby", bus = null, nextT = 0, beat = 0, chord = null, timer = 0, pattern = 0, started = false;
+  const pick = a => a[Math.random() * a.length | 0];
+  function voice(f, at, dur, gain, type = "sine", attack = .02, release = .3) {
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + attack);
+    g.gain.setTargetAtTime(0, at + dur, release / 3);
+    o.connect(g); g.connect(bus); o.start(at); o.stop(at + dur + release + .1);
+    return o;
+  }
+  function lobbyBeat(at, b, spb) {
+    const T = LOBBY;
+    if (b % 4 === 0) {
+      chord = chord ? pick(T.next[chord]) : "I";
+      // soft pad: two slightly detuned voices per note, slow fade in
+      T.chords[chord].forEach((n, i) => {
+        const f = NOTE(n - (i === 0 ? 12 : 0));
+        voice(f, at, spb * 3.6, .018, "triangle", .5, 1.2);
+        voice(f * 1.003, at, spb * 3.6, .012, "sine", .6, 1.2);
+      });
+    }
+    // walking bass
+    const ch = T.chords[chord], bn = (b % 4 === 0 ? ch[0] : pick([ch[0], ch[1], ch[2], ch[0] + 2, ch[0] - 1])) - 24;
+    voice(NOTE(bn), at, spb * .8, .05, "sine", .01, .15);
+    // brushes on 2 and 4
+    if (b % 2 === 1) noise(AC, { at: at - AC.currentTime, dur: .18, gain: .012, freq: 6000, q: .6, type: "bandpass", bus });
+    // vibraphone: a few notes, with rests, never a fixed tune
+    if (Math.random() < .3) {
+      const n = pick(T.scale.filter(x => ch.some(c => (x - c) % 12 === 0)).concat(T.scale)), off = Math.random() < .5 ? 0 : spb / 2;
+      const o = voice(NOTE(n + 12), at + off, spb * .6, .03, "sine", .005, 1.4);
+      const lfo = AC.createOscillator(), lg = AC.createGain(); lfo.frequency.value = 5.5; lg.gain.value = 3;
+      lfo.connect(lg); lg.connect(o.frequency); lfo.start(at); lfo.stop(at + spb * 2.2);
+    }
+  }
+  function gameBeat(at, b, spb) {
+    const T = GAME;
+    if (b % 8 === 0) { chord = chord ? pick(T.next[chord]) : "i"; if (b % 32 === 0) pattern = Math.random() * 4 | 0; }
+    const ch = T.chords[chord];
+    // bass pulse on the beat, a little push on the off beat now and then
+    voice(NOTE(ch[0] - 24), at, spb * .45, .06, "triangle", .005, .08);
+    if (Math.random() < .25) voice(NOTE(ch[0] - 24), at + spb / 2, spb * .3, .035, "triangle", .005, .06);
+    // plucked arpeggio in eighth notes, pattern changes every few bars
+    const shapes = [[0, 1, 2, 1], [0, 2, 1, 2], [2, 1, 0, 1], [0, 1, 2, 0]], shape = shapes[pattern];
+    for (let k = 0; k < 2; k++) {
+      if (b % 16 >= 14 && Math.random() < .5) continue; // a little breathing room at the end of a phrase
+      const idx = shape[(b * 2 + k) % 4], oct = (b % 16) >= 8 ? 12 : 0;
+      voice(NOTE(ch[idx] + 12 + oct), at + k * spb / 2, spb * .3, .028, "triangle", .003, .12);
+    }
+    // shaker sixteenths, very soft
+    for (let k = 0; k < 4; k++) noise(AC, { at: at + k * spb / 4 - AC.currentTime, dur: .05, gain: k % 2 ? .006 : .01, freq: 8000, q: .8, type: "bandpass", bus });
+  }
+  function schedule() {
+    if (!track || !AC) return;
+    const T = track === "game" ? GAME : LOBBY, spb = 60 / T.bpm;
+    while (nextT < AC.currentTime + .5) {
+      (track === "game" ? gameBeat : lobbyBeat)(nextT, beat, spb);
+      nextT += spb; beat++;
+    }
+  }
+  function play(name) {
+    if (!AC || !soundOn || S.music <= 0 || document.hidden) name = null;
+    if (name === track) return;
+    // fade the old track out on its own bus, start the new one on a fresh bus
+    if (bus) { const old = bus; old.gain.setTargetAtTime(0, AC.currentTime, .4); setTimeout(() => old.disconnect(), 2500); }
+    track = name; clearInterval(timer); bus = null;
+    if (!name) return;
+    bus = AC.createGain(); bus.gain.value = 0; bus.connect(MUG);
+    bus.gain.setTargetAtTime(1, AC.currentTime + .2, .8);
+    nextT = AC.currentTime + .25; beat = 0; chord = null; pattern = 0;
+    schedule(); timer = setInterval(schedule, 120);
+  }
+  return {
+    duck: false,
+    // music can only start after the player has clicked or tapped something
+    start() { if (!soundOn) return; audio(); started = true; applyVolume(); this.sync(); },
+    set(name) { want = name; if (started) play(name); },
+    sync() { if (started) play(want); },
+    setDuck(on) { if (this.duck === on) return; this.duck = on; applyVolume(); },
+  };
+})();
+["pointerdown", "keydown"].forEach(ev => addEventListener(ev, () => music.start(), { once: true, capture: true }));
+document.addEventListener("visibilitychange", () => music.sync());
+document.addEventListener("fid:flicker", e => { if (!$("home").classList.contains("hide")) sfx.neon(e.detail && e.detail.big); });
+
 /* ---------- settings ---------- */
 function openSettings() {
   closeAll();
@@ -592,6 +721,7 @@ function openSettings() {
     <h2>Settings</h2>
     <h3>Sound</h3>
     ${sw("sSound", soundOn, "Sound on")}
+    ${sl("sMus", S.music, "Music")}
     ${sl("sFx", S.fx, "Sound effects")}
     ${sl("sCd", S.cd, "Countdown heartbeat")}
     <h3>Game</h3>
@@ -607,8 +737,8 @@ function openSettings() {
 $("setOv").addEventListener("click", e => { if (e.target === $("setOv") || e.target.closest("[data-close]")) closeAll(); });
 $("setOv").addEventListener("input", e => {
   const t = e.target;
-  if (t.id === "sFx" || t.id === "sCd") {
-    S[t.id === "sFx" ? "fx" : "cd"] = t.value / 100; $(t.id + "V").textContent = t.value + "%"; applyVolume(); saveSettings();
+  if (t.id === "sFx" || t.id === "sCd" || t.id === "sMus") {
+    S[{ sFx: "fx", sCd: "cd", sMus: "music" }[t.id]] = t.value / 100; $(t.id + "V").textContent = t.value + "%"; applyVolume(); saveSettings();
   }
 });
 $("setOv").addEventListener("change", e => {
@@ -616,7 +746,8 @@ $("setOv").addEventListener("change", e => {
   // a quick preview when a slider is let go
   if (t.id === "sFx") { if (soundOn) { streak = 2; sfx.correct(); } return; }
   if (t.id === "sCd") { if (soundOn) sfx.pulse(3, 10); return; }
-  if (t.id === "sSound") { soundOn = t.checked; local.set("sound", soundOn); renderSound(); if (soundOn) sfx.correct(); streak = 0; return; }
+  if (t.id === "sMus") { music.start(); return; }
+  if (t.id === "sSound") { soundOn = t.checked; local.set("sound", soundOn); renderSound(); music.sync(); if (soundOn) sfx.correct(); streak = 0; return; }
   const map = { sCount: "countdown", sPost: "posters", sFacts: "facts", sRem: "remember", sCalm: "calm" };
   if (!map[t.id]) return;
   S[map[t.id]] = t.checked; saveSettings();
@@ -1228,6 +1359,7 @@ function duelTick() {
   const secs = Math.ceil(left / 1000), warn = s.mode === "turns" ? Math.min(5, Math.ceil(s.seconds / 3)) : (WARN[Math.round(s.seconds / 60)] || Math.min(30, Math.ceil(s.seconds / 6)));
   const low = S.countdown && left > 0 && secs <= warn && (s.mode === "race" || s.my_turn);
   $("dTimer").classList.toggle("low", low);
+  music.setDuck(low);
   if (low && secs !== d.beat) { d.beat = secs; sfx.pulse(secs, warn); }
   if (left < -1200 && !d.busy) duelSync();
 }

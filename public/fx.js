@@ -31,6 +31,8 @@
     chars = new window.SplitText(wrap, { type: "chars", aria: "auto" }).chars;
     const dot = h1.querySelector("span");
     if (dot) chars.push(dot);
+    const zap = big => document.dispatchEvent(new CustomEvent("fid:flicker", { detail: { big } }));
+    setTimeout(() => zap(true), 250);
     chars.forEach((c, i) => {
       gsap.timeline({ delay: .25 + Math.random() * .5 })
         .set(c, { opacity: .08 })
@@ -40,6 +42,7 @@
     });
     const stutter = () => {
       const c = chars[Math.floor(Math.random() * chars.length)];
+      zap(false);
       gsap.timeline().to(c, { opacity: .25, duration: .05 }).to(c, { opacity: 1, duration: .05 }).to(c, { opacity: .4, duration: .04, delay: .06 }).to(c, { opacity: 1, duration: .06 });
       setTimeout(stutter, 6000 + Math.random() * 9000);
     };
