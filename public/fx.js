@@ -165,13 +165,20 @@
     gsap.fromTo("#fb", { y: 6, opacity: 0 }, { y: 0, opacity: 1, duration: .3, ease: "power2.out" });
   });
 
-  /* The last ten seconds: the timer pulses each second. */
+  /* When time is running low the timer pulses with the heartbeat sound. */
   let lastSec = -1;
   new MutationObserver(() => {
     const t = $("timer");
     if (!t.classList.contains("low")) return;
     const s = t.textContent;
-    if (s !== lastSec) { lastSec = s; gsap.fromTo(t, { scale: 1.12 }, { scale: 1, duration: .5, ease: "power2.out" }); }
+    if (s !== lastSec) {
+      lastSec = s;
+      const beat = () => gsap.fromTo(t, { scale: 1.12 }, { scale: 1, duration: .45, ease: "power2.out" });
+      beat();
+      // the heartbeat doubles up in the last five seconds, so the timer does too
+      const n = parseInt(String(s).split(":").pop(), 10);
+      if (String(s).startsWith("0:") && n <= 5) setTimeout(() => { if (t.textContent === s) beat(); }, 500);
+    }
   }).observe($("timer"), { childList: true, characterData: true, subtree: true });
 
   /* Results: the score counts up, like React Bits' CountUp, then the films fall into place. */

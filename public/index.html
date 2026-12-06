@@ -203,7 +203,7 @@ html.fx .play:hover::after{transform:translateX(120%)}
 .draft{background:var(--goldbg);border-radius:12px;padding:12px 14px;font-size:14px;margin:12px 0}
 </style>
 <main id="end" class="hide">
-  <div class="res"><p id="endLbl">Time's up</p><div class="big" id="endScore">0</div><p id="endSub"></p></div>
+  <div class="res"><p id="endLbl">Time's up</p><div class="big" id="endScore">0</div><p id="endSub"></p><p class="fact" id="endFact"></p></div>
   <div class="acts"><button class="btn primary" id="again">Play again</button><button class="btn" id="share">Share score</button><button class="btn" id="homeBtn">Home</button></div>
   <div class="card" id="endCta"></div>
   <div class="card hide" id="breakCard"><b>You've been playing for a while.</b> <span style="color:var(--mute)">Maybe time for a short break? Your scores will be here when you get back.</span></div>
@@ -306,6 +306,7 @@ html.fx .play:hover::after{transform:translateX(120%)}
 <script defer src="vendor/gsap.min.js"></script>
 <script defer src="vendor/SplitText.min.js"></script>
 <script defer src="https://unpkg.com/lenis@1.3.30/dist/lenis.min.js"></script>
+<script src="facts.js"></script>
 <script type="module" src="app.js"></script>
 <script defer src="fx.js"></script>
 </body>

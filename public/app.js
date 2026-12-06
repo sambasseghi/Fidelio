@@ -194,6 +194,19 @@ const sfx = {
     const ctx = audio(); if (!ctx) return;
     tone(ctx, { f: 392, dur: .08, gain: .045 });
   },
+  // Running out of time: a heartbeat each second with a soft tick on top.
+  // It gets a little louder and higher as time runs down, and doubles up in the last five seconds.
+  pulse(left, total) {
+    const ctx = audio(); if (!ctx) return;
+    const k = 1 - Math.max(0, Math.min(1, (left - 1) / Math.max(1, total - 1)));
+    const lift = Math.pow(2, k * 3 / 12), beat = at => {
+      tone(ctx, { f: 92 * lift, f2: 58 * lift, at, dur: .2, gain: .2 + k * .12, attack: .006 });
+      tone(ctx, { f: 78 * lift, f2: 50 * lift, at: at + .17, dur: .18, gain: .12 + k * .08, attack: .006 });
+      tone(ctx, { f: 1760 * lift, at, dur: .04, gain: .018 + k * .02, attack: .002 });
+    };
+    beat(0);
+    if (left <= 5) beat(.5);
+  },
 };
 const renderSound = () => {
   const b = $("sndBtn");
@@ -256,11 +269,15 @@ async function start() {
     clearInterval(tick); tick = setInterval(step, 250); step();
   } catch (e) { toast(e.message); } finally { btns.forEach(b => b.disabled = false); }
 }
+// When the countdown warning starts, in seconds, for each round length
+const WARN = { 1: 10, 5: 30, 10: 30, 15: 60 };
 function step() {
   if (!game) return;
-  const left = game.end - Date.now();
+  const left = game.end - Date.now(), warn = WARN[game.mode] || 10, secs = Math.ceil(left / 1000);
   $("timer").textContent = fmt(left);
-  $("timer").classList.toggle("low", left < 10500);
+  const low = left > 0 && secs <= warn;
+  $("timer").classList.toggle("low", low);
+  if (low && secs !== game.beat) { game.beat = secs; sfx.pulse(secs, warn); }
   $("bar").style.width = Math.max(0, left / game.dur * 100) + "%";
   if (left <= 0) finish(true);
 }
@@ -385,12 +402,24 @@ async function finish(timeUp) {
   $("endLbl").textContent = timeUp ? "Time's up" : "Game over";
   $("endScore").textContent = r.score;
   $("endSub").textContent = `film${r.score === 1 ? "" : "s"} in ${g.mode} minute${g.mode > 1 ? "s" : ""}`;
+  showFact();
   $("endChips").innerHTML = r.films && r.films.length ? r.films.map(t => `<span class="chip">${esc(t)}</span>`).join("") : `<span class="note">No films this time.</span>`;
   $("breakCard").classList.toggle("hide", played < 45 * 60000);
   if (!me && r.score > 0) local.set("pending", { id: g.id, at: Date.now() });
   renderCta();
   show("end");
   fire("fid:end", r.score);
+}
+function showFact() {
+  const all = window.FID_FACTS || [], el = $("endFact");
+  if (!el || !all.length) return;
+  let seen = local.get("facts", []);
+  if (!Array.isArray(seen)) seen = [];
+  let pool = all.map((_, i) => i).filter(i => !seen.includes(i));
+  if (!pool.length) { seen = []; pool = all.map((_, i) => i); }
+  const i = pool[Math.floor(Math.random() * pool.length)];
+  local.set("facts", [...seen, i].slice(-Math.floor(all.length * .8)));
+  el.innerHTML = `<b>Did you know?</b> ${esc(all[i])}`;
 }
 function renderCta() {
   const c = $("endCta"), r = pending && pending.result;
