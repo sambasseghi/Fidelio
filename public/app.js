@@ -138,7 +138,7 @@ const renderMe = () => {
     : `${avHtml(me.avatar)}<span class="nm">${esc(me.username)}<small>Play a ${mode} minute round to get ranked</small></span>`;
 };
 const renderBoard = () => {
-  $("lbHead").textContent = `Leaderboard · ${mode} min`;
+  $("lbHead").textContent = `${friendsOnly ? "Friends" : "Leaderboard"} · ${mode} min`;
   $("regBtn").textContent = regionName();
   list.classList.toggle("open", open);
   $("more").textContent = open ? "Show less" : "Show more";
@@ -147,8 +147,18 @@ const renderBoard = () => {
   renderMe();
   fire("fid:board");
 };
+// Friends only: the leaderboard shows just you and your friends, ranked among yourselves.
+let friendsOnly = false;
+function renderFriendsToggle() {
+  const b = $("lbFriends"); if (!b) return;
+  b.classList.toggle("hide", !me);
+  if (!me && friendsOnly) friendsOnly = false;
+  b.setAttribute("aria-pressed", friendsOnly);
+  b.title = friendsOnly ? "Showing just you and your friends" : "Show just you and your friends";
+}
 async function loadBoard() {
   const seq = ++boardSeq;
+  renderFriendsToggle();
   searchQ = ""; $("search").value = ""; rowsStart = 0;
   $("lbHead").textContent = `Leaderboard · ${mode} min`;
   $("regBtn").textContent = regionName();
@@ -156,8 +166,8 @@ async function loadBoard() {
   try {
     const c = boardCountry();
     const [r, m] = await Promise.all([
-      rpc("leaderboard", { p_mode: mode, p_country: c, p_offset: 0, p_limit: open ? 50 : 10, p_search: null }),
-      rpc("leaderboard_meta", { p_mode: mode, p_country: c }),
+      rpc("leaderboard", { p_mode: mode, p_country: c, p_offset: 0, p_limit: open ? 50 : 10, p_search: null, p_friends: friendsOnly }),
+      rpc("leaderboard_meta", { p_mode: mode, p_country: c, p_friends: friendsOnly }),
     ]);
     if (seq !== boardSeq) return;
     rows = r || []; meta = m; total = m ? m.total : 0;
@@ -171,7 +181,7 @@ list.addEventListener("scroll", async () => {
   loadingMore = true;
   const seq = boardSeq;
   try {
-    const more = await rpc("leaderboard", { p_mode: mode, p_country: boardCountry(), p_offset: rowsStart + rows.length, p_limit: 50, p_search: null });
+    const more = await rpc("leaderboard", { p_mode: mode, p_country: boardCountry(), p_offset: rowsStart + rows.length, p_limit: 50, p_search: null, p_friends: friendsOnly });
     if (seq === boardSeq && more && more.length) { rows = rows.concat(more); list.insertAdjacentHTML("beforeend", more.map(row).join("")); }
   } catch (e) {} finally { loadingMore = false; }
 });
@@ -184,7 +194,7 @@ $("search").addEventListener("input", e => {
     if (!q) { list.classList.toggle("open", open); list.innerHTML = rows.map(row).join("") || empty("No scores here yet."); return; }
     if (!configured) return;
     try {
-      const hits = await rpc("leaderboard", { p_mode: mode, p_country: boardCountry(), p_offset: 0, p_limit: 50, p_search: q });
+      const hits = await rpc("leaderboard", { p_mode: mode, p_country: boardCountry(), p_offset: 0, p_limit: 50, p_search: q, p_friends: friendsOnly });
       if (searchQ !== q) return;
       list.classList.add("open");
       list.innerHTML = hits.length ? hits.map(row).join("") : empty("No players found");
@@ -199,7 +209,7 @@ list.addEventListener("click", async e => {
   searchQ = ""; $("search").value = ""; open = true;
   rowsStart = Math.max(0, rank - 20);
   try {
-    rows = await rpc("leaderboard", { p_mode: mode, p_country: boardCountry(), p_offset: rowsStart, p_limit: 50, p_search: null });
+    rows = await rpc("leaderboard", { p_mode: mode, p_country: boardCountry(), p_offset: rowsStart, p_limit: 50, p_search: null, p_friends: friendsOnly });
     renderBoard();
     const el = list.querySelector(`[data-rank="${rank}"]`);
     if (el) { list.scrollTop = el.offsetTop - list.offsetTop - list.clientHeight / 2; el.classList.add("flash"); }
@@ -1090,7 +1100,7 @@ async function openFilm(id, img) {
   box.querySelector(".fdp").innerHTML = `<button class="flip" type="button" aria-pressed="false" aria-label="Flip the poster for a fact about ${esc(f.title)}"><span class="flip-in"><span class="flip-front">${front}</span><span class="flip-back"><span class="fb-k">Did you know?</span><span class="fb-t"></span><span class="fb-n"></span><span class="fb-s">Tap to flip back</span></span></span></button><p class="flip-hint">Tap the poster to flip it</p>`;
   const card = box.querySelector(".flip");
   card._facts = filmFacts(f); card._i = -1;
-  box.querySelector(".fdt").innerHTML = `<h2>${esc(f.title)}</h2>${bits ? `<p class="fdm">${esc(bits)}</p>` : ""}${f.director ? `<p class="fdd">Directed by <b>${esc(f.director)}</b></p>` : ""}${stars || cert ? `<div class="fdb">${cert}${stars}</div>` : ""}<p class="fdo">${f.overview ? esc(f.overview) : "No summary available yet."}</p><p class="fds">Details from TMDB</p>`;
+  box.querySelector(".fdt").innerHTML = `<h2>${esc(f.title)}</h2>${bits ? `<p class="fdm">${esc(bits)}</p>` : ""}${f.director ? `<p class="fdd">Directed by <b>${esc(f.director)}</b></p>` : ""}<p class="fdpop">${f.guessed ? `Guessed <b>${f.guessed.toLocaleString()}</b> time${f.guessed === 1 ? "" : "s"} on Fidelio${f.guessed_players > 1 ? ` by ${f.guessed_players.toLocaleString()} players` : ""}` : "Nobody's guessed this one yet"}</p>${stars || cert ? `<div class="fdb">${cert}${stars}</div>` : ""}<p class="fdo">${f.overview ? esc(f.overview) : "No summary available yet."}</p><p class="fds">Details from TMDB</p>`;
 }
 $("filmOv").addEventListener("click", e => {
   if (e.target === $("filmOv") || e.target.closest("[data-fclose]")) { $("filmOv").classList.add("hide"); return; }
@@ -1344,6 +1354,14 @@ const VS_MODES = {
   race: { name: "Head to head", blurb: "Everyone plays at the same time. Nobody sees anyone else's films until the end. Most films wins." },
   turns: { name: "Turn by turn", blurb: "Take turns naming films. Each turn has a timer. Run out of time and you're out. Last one standing wins. No repeats." },
 };
+// Room categories: only films in the category count.
+const CATS = [
+  ["any", "Any film"],
+  ["best_picture", "Best Picture Oscar winners"],
+  ["Decades", [["classic", "Classics (before 1970)"], ["decade:1970", "1970s"], ["decade:1980", "1980s"], ["decade:1990", "1990s"], ["decade:2000", "2000s"], ["decade:2010", "2010s"], ["decade:2020", "2020s"]]],
+  ["Genres", ["Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama", "Family", "Fantasy", "History", "Horror", "Music", "Mystery", "Romance", "Science Fiction", "Thriller", "War", "Western"].map(g => ["genre:" + g, g])],
+];
+const catName = c => { for (const [k, v] of CATS) { if (Array.isArray(v)) { const f = v.find(x => x[0] === c); if (f) return f[1]; } else if (k === c) return v; } return "Any film"; };
 const SEAT_COLS = ["#ffd98a", "#ff8a6a", "#8fd3ff", "#b6f08a", "#e3a6ff", "#ffb35c"];
 const dur = s => s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} sec` : ""}` : `${s} sec`;
 const vsLabel = (mode, s) => mode === "turns" ? `Turn by turn · ${dur(s)} a turn` : `Head to head · ${dur(s)}`;
@@ -1362,7 +1380,7 @@ const rr = (fn, args = {}) => rpc(fn, { ...args, p_token: TOKEN });
 const closeX = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>`;
 
 // The friends window: host a room or join one with a code.
-const vsPick = { tab: "host", mode: "race", race: 300, turns: 20, invite: null, code: "", name: local.get("guest_name", "") };
+const vsPick = { tab: "host", mode: "race", race: 300, turns: 20, cat: "any", invite: null, code: "", name: local.get("guest_name", "") };
 function openFriendsPlay(opts = {}) {
   closeAll();
   Object.assign(vsPick, opts);
@@ -1381,6 +1399,11 @@ function renderFriendsPlay() {
     <div class="vscustom"><span>Custom</span>${m === "turns"
       ? `<input type="number" id="vsS" min="5" max="300" value="${s}" aria-label="Seconds per turn"><span>seconds</span>`
       : `<input type="number" id="vsM" min="0" max="60" value="${Math.floor(s / 60)}" aria-label="Minutes"><span>min</span><input type="number" id="vsS" min="0" max="59" value="${s % 60}" aria-label="Seconds"><span>sec</span>`}</div>
+    <h3>Category</h3>
+    <select id="vsCat" class="vscat" aria-label="Category">${CATS.map(([k, v]) => Array.isArray(v)
+      ? `<optgroup label="${k}">${v.map(([a, b]) => `<option value="${a}" ${a === vsPick.cat ? "selected" : ""}>${b}</option>`).join("")}</optgroup>`
+      : `<option value="${k}" ${k === vsPick.cat ? "selected" : ""}>${v}</option>`).join("")}</select>
+    <p class="note" style="margin:6px 0 0">${vsPick.cat === "any" ? "Every film counts." : `Only ${esc(catName(vsPick.cat))} films count.`}</p>
     ${nameRow}
     <p class="vserr" id="vsErr"></p>
     <div class="mact"><button class="btn" data-close>Cancel</button><button class="btn primary" id="vsCreate">${vsPick.invite ? `Create room and invite ${esc(vsPick.invite)}` : "Create room"}</button></div>`;
@@ -1410,7 +1433,7 @@ $("vsOv").addEventListener("click", async e => {
     try {
       let r;
       if (t.id === "vsCreate") {
-        r = await rr("room_create", { p_mode: vsPick.mode, p_seconds: vsPick[vsPick.mode], p_name: name, p_avatar: Math.random() * 6 | 0 });
+        r = await rr("room_create", { p_mode: vsPick.mode, p_seconds: vsPick[vsPick.mode], p_name: name, p_avatar: Math.random() * 6 | 0, p_category: vsPick.cat });
         if (vsPick.invite) { try { await rr("room_invite", { p_room: r.id, p_username: vsPick.invite }); } catch (x) { toast(x.message); } }
       } else {
         const code = $("vsCode").value.trim().toUpperCase();
@@ -1422,6 +1445,7 @@ $("vsOv").addEventListener("click", async e => {
     } catch (x) { $("vsErr").textContent = x.message; t.disabled = false; }
   }
 });
+$("vsOv").addEventListener("change", e => { if (e.target.id === "vsCat") { vsPick.cat = e.target.value; sfx.ticket(); renderFriendsPlay(); } });
 $("vsOv").addEventListener("input", e => {
   const m = vsPick.mode;
   if (e.target.id === "vsCode") { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); vsPick.code = e.target.value; return; }
@@ -1502,6 +1526,9 @@ function setPhase(p) {
   $("dLobby").classList.toggle("hide", p !== "lobby");
   $("dPlay").classList.toggle("hide", p !== "play");
   $("dRes").classList.toggle("hide", p !== "done");
+  if (p === "play" && room.st && room.st.category !== "any" && !room.cat) {
+    const d = room; rr("room_category_ids", { p_room: d.id }).then(ids => { if (room === d) d.cat = new Set(ids || []); }).catch(() => {});
+  }
   if (p === "play") { $("dIn").value = ""; $("dFb").textContent = ""; $("dFb").className = "fb"; $("dChips").innerHTML = ""; room.lastLog = 0; music.set("game"); }
   else music.set("lobby");
 }
@@ -1514,7 +1541,7 @@ function renderLobby() {
     + Array.from({ length: Math.max(0, 6 - s.players.length) }, () => `<li class="lslot empty"><span class="av ghost"></span><span>Waiting for a player</span></li>`).join("");
   const friendsBtns = amHost && me && fr.friends && fr.friends.length
     ? `<h3>Invite friends</h3><div class="linv">${fr.friends.map(f => s.players.some(p => !p.guest && p.name === f.username) ? "" : `<button class="btn sm" data-inv="${esc(f.username)}">${avHtml(f.avatar)} ${esc(f.username)}</button>`).join("") || `<p class="note">All your friends are here.</p>`}</div>` : "";
-  $("dHead").innerHTML = `<div class="dvs" style="grid-column:1/-1"><span>${VS_MODES[s.mode].name}</span><small>${s.mode === "turns" ? `${dur(s.seconds)} a turn` : dur(s.seconds)}</small></div>`;
+  $("dHead").innerHTML = `<div class="dvs" style="grid-column:1/-1"><span>${VS_MODES[s.mode].name}</span><small>${s.mode === "turns" ? `${dur(s.seconds)} a turn` : dur(s.seconds)}${s.category !== "any" ? ` · ${esc(catName(s.category))}` : ""}</small></div>`;
   $("dLobby").innerHTML = `<div class="codecard"><span>Room code</span><b class="roomcode">${s.code}</b><div class="row"><button class="btn sm" data-copy="${s.code}">Copy code</button><button class="btn sm" data-copy="${esc(link)}">Copy invite link</button></div><p class="note">Anyone with this code can join, even without an account.</p></div>
     <h3>Players <small>${s.players.length} of 6</small></h3><ul class="lslots">${slots}</ul>
     ${friendsBtns}
@@ -1536,8 +1563,8 @@ $("dLobby").addEventListener("click", async e => {
 function renderRoomHead() {
   const s = room.st;
   $("dHead").innerHTML = `<div class="dplayers">${s.players.map(p => `<div class="dp ${p.out ? "out" : ""} ${s.mode === "turns" && s.turn === p.id ? "turn" : ""}" style="--pc:${seatCol(p)}">${avHtml(p.avatar)}<b>${p.id === s.me ? "You" : esc(p.name)}</b><span>${p.out ? (p.left ? "Left" : "Out") : p.count == null ? "?" : p.count}</span></div>`).join("")}</div>
-    <div class="dvs"><span>${VS_MODES[s.mode].name}</span><small>${s.mode === "turns" ? `${dur(s.seconds)} a turn` : dur(s.seconds)}</small></div>`;
-  $("dNote").textContent = s.mode === "turns" ? "Everyone can see the films named. You can't name one that's already been named." : "Everyone else's films stay hidden until the end.";
+    <div class="dvs"><span>${VS_MODES[s.mode].name}</span><small>${s.mode === "turns" ? `${dur(s.seconds)} a turn` : dur(s.seconds)}${s.category !== "any" ? ` · ${esc(catName(s.category))}` : ""}</small></div>`;
+  $("dNote").textContent = (s.category !== "any" ? `Only ${catName(s.category)} films count. ` : "") + (s.mode === "turns" ? "Everyone can see the films named. You can't name one that's already been named." : "Everyone else's films stay hidden until the end.");
 }
 function renderMine() {
   const s = room.st;
@@ -1599,6 +1626,7 @@ async function roomSend(v, film) {
   } else if (r.status === "dup") { fb.textContent = `You already named ${r.title}`; fb.className = "fb dup"; sfx.dup(); }
   else if (r.status === "taken") { fb.textContent = r.mine ? `You already named ${r.title}` : `${r.by} already named ${r.title}`; fb.className = "fb no"; sfx.wrong(); }
   else if (r.status === "none") { fb.textContent = `"${v.trim()}" isn't on our film list`; fb.className = "fb no"; sfx.wrong(); $("dIn").value = ""; }
+  else if (r.status === "notcat") { fb.textContent = `${r.title} isn't one of the ${catName(d.st.category)} films`; fb.className = "fb no"; sfx.wrong(); $("dIn").value = ""; }
   else if (r.status === "over" || r.status === "out") roomSync();
 }
 let dAutoT = 0;
@@ -1610,6 +1638,7 @@ $("dIn").addEventListener("input", () => {
   const e = FIDX.get(fkey(v)); if (!e) return;
   const [id, wait] = e, title = FTITLE.get(id) || v;
   if (d.named.has(fkey(title))) return; // already named: they may be typing a sequel
+  if (d.st.category !== "any" && (!d.cat || !d.cat.has(id))) return; // not in the category: Enter still checks it
   if (wait) dAutoT = setTimeout(() => { if ($("dIn").value === v) roomSend(v, id); }, 650);
   else roomSend(v, id);
 });
@@ -1632,7 +1661,7 @@ function roomEnd() {
   const medal = n => MED[n] ? `<svg class="rmedal" viewBox="0 0 24 28" style="--m:url(#${MED[n][0]})" aria-label="Place ${n}"><use href="#medal"/><text x="12" y="21.4" text-anchor="middle" font-size="9.5" font-weight="800" font-family="Inter,sans-serif" fill="${["", "#5a3d00", "#353e48", "#4a2408"][n]}">${n}</text></svg>` : `<span class="pl">${n}</span>`;
   const why = s.mode === "turns" ? "Last one standing wins." : "Time's up.";
   const recs = s.players.filter(p => p.record).map(p => `<li>${recText(p.record, p.name)}</li>`).join("");
-  $("dHead").innerHTML = `<div class="dvs" style="grid-column:1/-1"><span>${VS_MODES[s.mode].name}</span><small>${s.mode === "turns" ? `${dur(s.seconds)} a turn` : dur(s.seconds)}</small></div>`;
+  $("dHead").innerHTML = `<div class="dvs" style="grid-column:1/-1"><span>${VS_MODES[s.mode].name}</span><small>${s.mode === "turns" ? `${dur(s.seconds)} a turn` : dur(s.seconds)}${s.category !== "any" ? ` · ${esc(catName(s.category))}` : ""}</small></div>`;
   $("dRes").innerHTML = `<div class="res"><p>${why}</p><div class="big">${head}</div><p class="dfinal">You came ${ordinal(meP.place || s.players.length)} with ${meP.count ?? 0} film${meP.count === 1 ? "" : "s"}</p></div>
     <ol class="ranks">${ranked.map(p => `<li class="${p.id === s.me ? "me" : ""}" style="--pc:${seatCol(p)}">${medal(p.place || 9)}${avHtml(p.avatar)}<div class="rk-n"><b>${p.id === s.me ? "You" : esc(p.name)}</b>${p.guest ? `<span class="tag">Guest</span>` : ""}${p.left ? `<span class="tag">Left</span>` : ""}<details><summary>${p.count} film${p.count === 1 ? "" : "s"}</summary><div class="chips">${(p.films || []).map(x => `<span class="chip">${esc(x)}</span>`).join("") || `<span class="note">No films.</span>`}</div></details></div><b class="rk-c">${p.count}</b></li>`).join("")}</ol>
     ${recs ? `<div class="card"><h3>Your record against friends</h3><ul class="recs">${recs}</ul></div>` : ""}
@@ -1643,7 +1672,7 @@ function roomEnd() {
   if (again) again.onclick = async () => {
     again.disabled = true;
     try {
-      const r = await rr("room_create", { p_mode: s.mode, p_seconds: s.seconds, p_name: meP.name, p_avatar: meP.avatar });
+      const r = await rr("room_create", { p_mode: s.mode, p_seconds: s.seconds, p_name: meP.name, p_avatar: meP.avatar, p_category: s.category });
       if (me) for (const p of s.players) if (!p.guest && p.id !== s.me) { try { await rr("room_invite", { p_room: r.id, p_username: p.name }); } catch (x) {} }
       leaveRoom(true); openRoom(r.id);
     } catch (x) { toast(x.message); again.disabled = false; }
@@ -1674,3 +1703,5 @@ function setPwVisible(on) {
   $("pwEye").title = on ? "Hide password" : "Show password";
 }
 $("pwEye").onclick = () => { setPwVisible($("uPass").type === "password"); $("uPass").focus(); };
+
+$("lbFriends").onclick = () => { if (!me) return; sfx.flap(); friendsOnly = !friendsOnly; loadBoard(); };

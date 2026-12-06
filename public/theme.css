@@ -400,3 +400,12 @@ html.calm .flip-in { transition: none !important; }
 
 .fdd { margin: -6px 0 12px; color: var(--mute); font-size: 14px; }
 .fdd b { color: var(--ink); font-weight: 600; }
+
+/* Friends only toggle on the leaderboard */
+.lbfriends { display: inline-flex; align-items: center; gap: 5px; font-family: "Bebas Neue", sans-serif; font-size: 17px; letter-spacing: .08em; padding: 4px 11px 2px; border-radius: 6px; border: 1.5px solid #241309; background: transparent; color: #241309; cursor: pointer; }
+.lbfriends[aria-pressed=true] { background: #241309; color: var(--bulb); }
+.lbfriends.hide { display: none; }
+
+.vscat { width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1.5px solid #5a3d22; background: #140c08; color: var(--ink); font: inherit; }
+.fdpop { margin: -4px 0 12px; font-size: 13px; color: var(--mute); }
+.fdpop b { color: var(--bulb); }
