@@ -146,6 +146,7 @@ list.addEventListener("click", async e => {
 });
 $("more").onclick = () => { open = !open; loadBoard(); };
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  if (b.dataset.s !== scope) sfx.flap();
   scope = b.dataset.s;
   document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-pressed", x === b));
   loadBoard();
@@ -297,6 +298,12 @@ const sfx = {
       noise(AC, { at, dur: .006 + Math.random() * .01, gain: .006 + Math.random() * .006, freq: 2500 + Math.random() * 3500, q: 2, type: "bandpass" });
     }
     neonHum.blink(len);
+  },
+  // Leaderboard switch: the quick clack of a flip board changing over, with a soft wooden knock.
+  flap() {
+    const ctx = audio(); if (!ctx) return;
+    [0, .045, .085].forEach((at, i) => noise(ctx, { at, dur: .025, gain: .09 - i * .02, freq: 2200 - i * 300, q: 3 }));
+    tone(ctx, { f: 420, f2: 300, at: .01, dur: .09, gain: .06, type: "triangle", attack: .002 });
   },
   // Running out of time: a heartbeat each second with a soft tick on top.
   // It gets a little louder and higher as time runs down, and doubles up in the last five seconds.
