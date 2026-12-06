@@ -54,7 +54,7 @@ const renderTimes = () => {
   $("times").innerHTML = MODES.map(m => `<button aria-pressed="${m === mode}" data-m="${m}">${m} min</button>`).join("");
   $("playSub").textContent = `${mode} minute round`;
 };
-$("times").onclick = e => { const b = e.target.closest("button"); if (!b) return; mode = +b.dataset.m; if (S.remember) local.set("mode", mode); renderTimes(); loadBoard(); };
+$("times").onclick = e => { const b = e.target.closest("button"); if (!b) return; sfx.ticket(); mode = +b.dataset.m; if (S.remember) local.set("mode", mode); renderTimes(); loadBoard(); };
 
 /* ---------- leaderboard ---------- */
 const list = $("list");
@@ -185,7 +185,32 @@ function tone(ctx, { f, f2, type = "sine", at = 0, dur, gain, attack = .004, bus
   o.connect(g); g.connect(bus || FXG || OUT);
   o.start(t0); o.stop(t0 + dur + .03);
 }
+// A burst of filtered noise, for papery sounds
+let NOISE = null;
+function noise(ctx, { at = 0, dur, gain, freq, q = 1, type = "bandpass", sweep }) {
+  if (!NOISE) {
+    NOISE = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = NOISE.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const t0 = ctx.currentTime + at, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  src.buffer = NOISE; src.playbackRate.value = .9 + Math.random() * .2;
+  f.type = type; f.Q.value = q; f.frequency.setValueAtTime(freq, t0);
+  if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, t0 + dur);
+  g.gain.setValueAtTime(.0001, t0);
+  g.gain.exponentialRampToValueAtTime(gain, t0 + .004);
+  g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+  src.connect(f); f.connect(g); g.connect(FXG || OUT);
+  src.start(t0, Math.random() * .5); src.stop(t0 + dur + .02);
+}
 const sfx = {
+  // Ticket: a quick papery flick and a soft snap, like tearing off a cinema stub.
+  ticket() {
+    const ctx = audio(); if (!ctx) return;
+    noise(ctx, { dur: .07, gain: .16, freq: 3200, sweep: 5200, q: .8 });
+    noise(ctx, { at: .035, dur: .11, gain: .1, freq: 1800, sweep: 900, q: 1.2 });
+    noise(ctx, { at: .055, dur: .03, gain: .14, freq: 6000, type: "highpass", q: .5 });
+  },
   correct() {
     const ctx = audio(); if (!ctx) return;
     const n = SCALE[Math.min(streak, SCALE.length - 1)] * Math.pow(2, (Math.random() * 10 - 5) / 1200);
