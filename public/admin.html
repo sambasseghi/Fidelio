@@ -74,6 +74,7 @@ th{font-size:12px;color:var(--mute);font-weight:600}
       <button data-t="reports" aria-pressed="false">Reports</button>
       <button data-t="players" aria-pressed="false">Players</button>
       <button data-t="films" aria-pressed="false">Films</button>
+      <button data-t="names" aria-pressed="false">Usernames</button>
       <button data-t="boards" aria-pressed="false">Leaderboards</button>
     </nav>
 
@@ -93,6 +94,17 @@ th{font-size:12px;color:var(--mute);font-weight:600}
       <div class="card"><h2>Test an answer</h2><form class="row" id="tform"><input id="tq" placeholder="Type an answer, like godfather 2" aria-label="Answer to test"><button class="btn primary">Test</button></form><p id="tres" class="mute" style="margin:10px 0 0"></p></div>
       <form class="row card" id="fform"><input id="fq" placeholder="Search films by title or TMDB id" aria-label="Search films"><button class="btn primary">Search</button></form>
       <div id="films"></div>
+    </section>
+
+    <section id="t-names" class="hide">
+      <div class="card"><h2>Check a username</h2><form class="row" id="nform"><input id="nq" placeholder="Type a username" aria-label="Username to check"><button class="btn primary">Check</button></form><p id="nres" class="mute" style="margin:10px 0 0"></p></div>
+      <div class="card"><h2>Blocked words</h2>
+        <p class="mute" style="margin-top:0"><b>Anywhere</b> blocks any username containing the word. <b>Exact</b> only blocks a username that is exactly that word, so short words don't block innocent names like Michelle or Hitchcock. Changes only affect new usernames.</p>
+        <form class="row" id="bform"><input id="bterm" placeholder="Word to block" aria-label="Word to block" required><select id="bkind" aria-label="How to block it"><option value="contains">Anywhere</option><option value="exact">Exact</option></select><button class="btn primary">Add</button></form>
+        <form class="row" id="bsearch" style="margin-top:14px"><input id="bq" placeholder="Search the list" aria-label="Search blocked words"><button class="btn">Search</button></form>
+        <p class="mute" id="bcount" style="font-size:13px"></p>
+        <div class="scroll"><table><thead><tr><th>Word</th><th>Blocks</th><th></th></tr></thead><tbody id="bterms"></tbody></table></div>
+      </div>
     </section>
 
     <section id="t-boards" class="hide">

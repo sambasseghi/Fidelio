@@ -8,6 +8,7 @@ This repo has everything the site needs:
 | --- | --- |
 | `public/` | The website itself: the game, the admin page and the legal pages |
 | `supabase/schema.sql` | The database: tables, security rules and every server function |
+| `supabase/blocked_terms.sql` | Words that can't be used in usernames, based on [UsernameBlockList](https://github.com/MaybeGriffin/UsernameBlockList), MIT licence |
 | `scripts/sync-films.mjs` | Pulls the top 10,000 films from TMDB into the database |
 | `.github/workflows/sync-films.yml` | Runs that film sync every Monday morning |
 
@@ -37,6 +38,7 @@ You only need to do this once. It takes about 30 minutes.
 2. Click **New query**.
 3. Open `supabase/schema.sql` in this repo, copy all of it, paste it into the editor and click **Run**.
 4. You should see **Success. No rows returned**.
+5. Do the same with `supabase/blocked_terms.sql`. That loads the list of words that can't be used in usernames.
 
 You can run the file again any time after an update. It only adds or replaces things and never deletes player data.
 
@@ -108,6 +110,7 @@ Every time something changes in this repo, Vercel updates the live site within a
 * **Reports.** See what players have reported, then suspend, rename or delete scores. Mark each report resolved or dismissed.
 * **Players.** Search by username or email to suspend, unsuspend, rename or delete scores.
 * **Films.** Test what an answer counts as, search films and add your own aliases, like `LOTR`.
+* **Usernames.** Check whether a username is allowed, and add or remove blocked words.
 * **Leaderboards.** Reset a whole board if you ever need to.
 
 Anything else can be seen and edited directly in Supabase under **Table Editor**.

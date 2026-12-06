@@ -132,6 +132,46 @@ $("films").addEventListener("click", e => {
   act("admin_remove_alias", { p_film: +b.closest("[data-film]").dataset.film, p_alias: b.dataset.rmalias }, "Alias removed", loadFilms);
 });
 
+/* usernames */
+const KIND = { contains: "Anywhere", exact: "Exact" };
+$("nform").onsubmit = async e => {
+  e.preventDefault();
+  const v = $("nq").value.trim();
+  if (!v) return;
+  try {
+    const r = await rpc("admin_check_username", { p_username: v });
+    const why = [];
+    if (!r.format_ok) why.push("it needs 3 to 16 letters, numbers or underscores");
+    if (r.matches.length) why.push((r.matches.some(m => m.kind === "exact") ? "it's on the list: " : "it contains ") + r.matches.map(m => `<b>${esc(m.term)}</b>`).join(", "));
+    $("nres").innerHTML = r.allowed ? `<b>${esc(v)}</b> is allowed${r.taken ? ", but someone already has it" : ""}.` : `<b>${esc(v)}</b> is blocked because ${why.join(" and ")}.`;
+  } catch (err) { $("nres").textContent = err.message; }
+};
+let lastB = "";
+async function loadTerms() {
+  try {
+    const r = await rpc("admin_blocked_terms", { p_query: lastB || null });
+    $("bcount").textContent = `${r.total.toLocaleString()} words blocked${lastB ? `, showing matches for "${lastB}"` : r.total > 300 ? ", showing the first 300" : ""}.`;
+    $("bterms").innerHTML = r.terms.map(t => `<tr data-term="${esc(t.term)}"><td><b>${esc(t.term)}</b></td><td><select data-kind aria-label="How to block ${esc(t.term)}"><option value="contains" ${t.kind === "contains" ? "selected" : ""}>Anywhere</option><option value="exact" ${t.kind === "exact" ? "selected" : ""}>Exact</option></select></td><td style="text-align:right"><button class="btn sm" data-rmterm>Remove</button></td></tr>`).join("") || `<tr><td colspan="3" class="mute">No words match.</td></tr>`;
+  } catch (e) { $("bcount").textContent = e.message; }
+}
+loaders.names = loadTerms;
+$("bsearch").onsubmit = e => { e.preventDefault(); lastB = $("bq").value.trim(); loadTerms(); };
+$("bform").onsubmit = e => {
+  e.preventDefault();
+  const t = $("bterm").value.trim();
+  act("admin_set_blocked_term", { p_term: t, p_kind: $("bkind").value }, `"${t}" is now blocked`, async () => { $("bterm").value = ""; await loadTerms(); });
+};
+$("bterms").addEventListener("change", e => {
+  const s = e.target.closest("[data-kind]"); if (!s) return;
+  const t = s.closest("[data-term]").dataset.term;
+  act("admin_set_blocked_term", { p_term: t, p_kind: s.value }, `"${t}" now blocks ${s.value === "exact" ? "exact matches only" : "anywhere in a name"}`);
+});
+$("bterms").addEventListener("click", e => {
+  if (!e.target.closest("[data-rmterm]")) return;
+  const t = e.target.closest("[data-term]").dataset.term;
+  act("admin_remove_blocked_term", { p_term: t }, `"${t}" is no longer blocked`, loadTerms);
+});
+
 /* leaderboards */
 $("breset").onclick = () => {
   const m = $("bmode").value;

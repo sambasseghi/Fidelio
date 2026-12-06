@@ -16,11 +16,11 @@ create extension if not exists pgcrypto with schema extensions;
 -- ---------------------------------------------------------------------
 
 create or replace function public.fid_unaccent(t text) returns text
-language sql immutable parallel safe strict
+language sql immutable parallel safe strict set search_path = public, extensions
 as $$ select extensions.unaccent('extensions.unaccent'::regdictionary, t) $$;
 
 create or replace function public.fid_key(t text) returns text
-language plpgsql immutable parallel safe
+language plpgsql immutable parallel safe set search_path = public, extensions
 as $$
 declare s text := lower(public.fid_unaccent(coalesce(t, '')));
 begin
@@ -130,6 +130,14 @@ create table if not exists public.reports (
   resolved_at timestamptz
 );
 
+-- Words that can't be used in usernames. Filled by blocked_terms.sql and the admin page.
+create table if not exists public.blocked_terms (
+  term     text primary key check (term ~ '^[a-z0-9_]+$'),
+  kind     text not null default 'contains' check (kind in ('exact', 'contains')),
+  source   text not null default 'admin',
+  added_at timestamptz not null default now()
+);
+
 -- Lock every table. The site only talks to the database through the
 -- functions below, which check who is asking.
 alter table public.films           enable row level security;
@@ -140,6 +148,7 @@ alter table public.best_scores     enable row level security;
 alter table public.friend_requests enable row level security;
 alter table public.friendships     enable row level security;
 alter table public.reports         enable row level security;
+alter table public.blocked_terms   enable row level security;
 revoke all on all tables in schema public from anon, authenticated;
 revoke all on all sequences in schema public from anon, authenticated;
 -- The weekly film sync uses the secret key, which acts as service_role.
@@ -151,10 +160,12 @@ grant usage, select on all sequences in schema public to service_role;
 -- ---------------------------------------------------------------------
 
 create or replace function public.fid_name_ok(p text) returns boolean
-language sql immutable
+language sql stable security definer set search_path = public
 as $$
   select p ~ '^[A-Za-z0-9_]{3,16}$'
-     and p !~* '(fuck|shit|cunt|bitch|nigg|fag|dick|wank|twat|piss|rape|nazi|hitler|slut|whore|admin|fidelio)'
+     and not exists (select 1 from blocked_terms b
+                     where (b.kind = 'exact' and b.term = lower(p))
+                        or (b.kind = 'contains' and strpos(lower(p), b.term) > 0))
 $$;
 
 create or replace function public.fid_uid() returns uuid
@@ -710,6 +721,53 @@ begin
   delete from film_names where film_id = p_film and name = p_alias and source = 'admin';
 end $$;
 
+create or replace function public.admin_check_username(p_username text) returns json
+language plpgsql stable security definer set search_path = public
+as $$
+declare n text := lower(btrim(p_username));
+begin
+  perform public.fid_require_admin();
+  return json_build_object(
+    'allowed', public.fid_name_ok(btrim(p_username)),
+    'format_ok', btrim(p_username) ~ '^[A-Za-z0-9_]{3,16}$',
+    'taken', public.fid_user_by_name(p_username) is not null,
+    'matches', (select coalesce(json_agg(json_build_object('term', term, 'kind', kind) order by term), '[]'::json)
+                from blocked_terms where (kind = 'exact' and term = n) or (kind = 'contains' and strpos(n, term) > 0)));
+end $$;
+
+create or replace function public.admin_blocked_terms(p_query text default null) returns json
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  return json_build_object(
+    'total', (select count(*) from blocked_terms),
+    'terms', (select coalesce(json_agg(json_build_object('term', term, 'kind', kind, 'source', source) order by term), '[]'::json)
+              from (select * from blocked_terms
+                    where p_query is null or p_query = '' or term like '%' || lower(p_query) || '%'
+                    order by term limit 300) t));
+end $$;
+
+create or replace function public.admin_set_blocked_term(p_term text, p_kind text) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+declare t text := lower(btrim(p_term));
+begin
+  perform public.fid_require_admin();
+  if t !~ '^[a-z0-9_]+$' then raise exception 'Words can only use letters, numbers and underscores.'; end if;
+  if p_kind not in ('exact', 'contains') then raise exception 'Choose exact or contains.'; end if;
+  insert into blocked_terms (term, kind, source) values (t, p_kind, 'admin')
+  on conflict (term) do update set kind = excluded.kind;
+end $$;
+
+create or replace function public.admin_remove_blocked_term(p_term text) returns void
+language plpgsql volatile security definer set search_path = public
+as $$
+begin
+  perform public.fid_require_admin();
+  delete from blocked_terms where term = lower(btrim(p_term));
+end $$;
+
 create or replace function public.admin_test_guess(p_guess text) returns json
 language plpgsql stable security definer set search_path = public
 as $$
@@ -760,5 +818,9 @@ grant execute on function
   public.admin_search_films(text),
   public.admin_add_alias(bigint, text),
   public.admin_remove_alias(bigint, text),
-  public.admin_test_guess(text)
+  public.admin_test_guess(text),
+  public.admin_check_username(text),
+  public.admin_blocked_terms(text),
+  public.admin_set_blocked_term(text, text),
+  public.admin_remove_blocked_term(text)
 to authenticated;
