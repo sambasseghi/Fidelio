@@ -51,6 +51,8 @@ const FRIENDLY = [
   [/user already registered/i, "There's already an account with this email. Try signing in."],
   [/database error saving new user/i, "That username isn't available. Please try another."],
   [/password should be at least/i, "Your password needs at least 8 characters."],
+  // the email service hit its hourly limit: not the player's fault
+  [/email rate limit|over_email_send_rate_limit/i, "We couldn't send your confirmation email just now because lots of people are signing up. Please try again in a little while."],
   [/rate limit|too many requests|security purposes/i, "Too many tries. Please wait a minute and try again."],
   [/failed to fetch|networkerror/i, "Can't reach the server. Check your connection and try again."],
 ];
