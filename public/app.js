@@ -1137,7 +1137,7 @@ function openM(m, info) {
   $("uPass").placeholder = m === "in" ? "Your password" : "At least 8 characters";
   $("mInfo").classList.toggle("hide", !info);
   $("mInfo").innerHTML = info || "";
-  $("uPass").value = ""; $("suErr").textContent = "";
+  $("uPass").value = ""; $("suErr").textContent = ""; setPwVisible(false);
   if (m === "up") { $("uName").value = ""; $("uAge").checked = false; $("uTerms").checked = false; pickAv = Math.random() * 6 | 0; renderAvs(); $("uCountry").value = guessCountry(); }
   if (lastEmail && !$("uEmail").value) $("uEmail").value = lastEmail;
   closeAll(); $("ov").classList.remove("hide");
@@ -1203,11 +1203,10 @@ auth.onChange(signed => { if (!signed && me) { me = null; refreshAll(); } });
 setInterval(() => { if (me && document.visibilityState === "visible") loadFriends(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (me && document.visibilityState === "visible") loadFriends(); });
 
-/* ---------- legal pages (drafts) ---------- */
-const DRAFT = `<div class="draft"><b>Draft.</b> Have a solicitor check this before launch.</div>`;
+/* ---------- legal pages ---------- */
 const CONTACT = `<p>Owner: Sam<br>Email: <a href="mailto:primusinterparess@yahoo.com">primusinterparess@yahoo.com</a></p>`;
 const LEGAL = {
-  terms: `<h1>Terms of use</h1><p style="color:var(--mute)">Last updated 5 December 2026</p>${DRAFT}
+  terms: `<h1>Terms of use</h1><p style="color:var(--mute)">Last updated 5 December 2026</p>
 <h2>1. About Fidelio</h2><p>Fidelio is a free online game where you name as many films as you can before the timer runs out. It is run by the owner named at the end of these terms. By using Fidelio you agree to these terms.</p>
 <h2>2. Who can use Fidelio</h2><p>Anyone can play as a guest. You must be 13 or older to create an account.</p>
 <h2>3. Your account</h2><p>Keep your password safe and don't share your account. You're responsible for what happens on it. You can delete your account at any time from your profile.</p>
@@ -1219,7 +1218,7 @@ const LEGAL = {
 <h2>9. Changes</h2><p>We may update these terms. If the changes are important we'll tell account holders before they apply.</p>
 <h2>10. Law</h2><p>These terms are governed by the law of England and Wales.</p>
 <h2>11. Contact</h2>${CONTACT}`,
-  privacy: `<h1>Privacy policy</h1><p style="color:var(--mute)">Last updated 5 December 2026</p>${DRAFT}
+  privacy: `<h1>Privacy policy</h1><p style="color:var(--mute)">Last updated 5 December 2026</p>
 <h2>Who we are</h2><p>Fidelio is run by the owner named below, who is responsible for your personal data.</p>
 <h2>Playing as a guest</h2><p>If you play without an account, we save your game, meaning the answers you type and your score, so the server can check your answers. It isn't linked to you and we delete it after two days. If you create an account within a day of playing, we can add that game to your account.</p>
 <h2>What we collect if you make an account</h2><ul><li>Your email address and a securely scrambled version of your password</li><li>Your username, avatar and country</li><li>Your games, scores and the films you named</li><li>Your friends and friend requests</li><li>Reports you send about other players</li><li>When you agreed to our terms</li></ul><p>We don't ask for your name, birthday or exact location, and we never sell your data.</p>
@@ -1232,7 +1231,7 @@ const LEGAL = {
 <h2>Security</h2><p>We use secure connections and never store passwords in plain text. If a data breach puts you at risk, we'll tell you and the Information Commissioner's Office.</p>
 <h2>Complaints</h2><p>If you're unhappy with how we use your data, please contact us first. You can also complain to the Information Commissioner's Office at ico.org.uk.</p>
 <h2>Contact</h2>${CONTACT}`,
-  cookies: `<h1>Cookies</h1><p style="color:var(--mute)">Last updated 5 December 2026</p>${DRAFT}
+  cookies: `<h1>Cookies</h1><p style="color:var(--mute)">Last updated 5 December 2026</p>
 <h2>What we store on your device</h2><p>Fidelio only stores what it needs to work:</p><ul><li>Keeping you signed in</li><li>Remembering a guest game for a day so it can be added to a new account</li></ul><p>These are essential, so we don't need to ask first.</p>
 <h2>What we don't use</h2><p>We don't use advertising cookies, tracking cookies or third party analytics.</p>
 <h2>Changes</h2><p>If we ever add advertising, we will ask for your permission first and update this page.</p>`,
@@ -1591,3 +1590,12 @@ function checkJoinLink() {
 addEventListener("hashchange", checkJoinLink);
 setTimeout(checkJoinLink, 600);
 setTimeout(pollDuels, 1200);
+
+// Show or hide what's typed in the password box
+function setPwVisible(on) {
+  $("uPass").type = on ? "text" : "password";
+  $("pwEye").setAttribute("aria-pressed", on);
+  $("pwEye").setAttribute("aria-label", on ? "Hide password" : "Show password");
+  $("pwEye").title = on ? "Hide password" : "Show password";
+}
+$("pwEye").onclick = () => { setPwVisible($("uPass").type === "password"); $("uPass").focus(); };

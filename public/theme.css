@@ -358,3 +358,12 @@ html.calm .flip-in { transition: none !important; }
 .minilogo span { color: #ffc7b5; }
 .minilogo.hide { display: none; }
 @media (max-width: 600px) { .minilogo { top: 12px; left: 50%; transform: translateX(-50%); font-size: 20px; } #game, #duel { padding-top: 34px; } }
+
+/* Show password button inside the password box */
+.pwbox { position: relative; }
+.pwbox input { padding-right: 48px !important; width: 100%; }
+.pweye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; min-height: 0 !important; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--mute); cursor: pointer; border-radius: 8px; }
+.pweye:hover { color: var(--bulb); }
+.pweye .ec { display: none; }
+.pweye[aria-pressed=true] .eo { display: none; }
+.pweye[aria-pressed=true] .ec { display: block; }
