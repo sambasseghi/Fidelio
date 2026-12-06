@@ -482,3 +482,26 @@ html.calm .flip-in { transition: none !important; }
 .newfilms .nf-ic { color: var(--bulb); margin-right: 6px; }
 .chip.new { box-shadow: 0 0 0 2px var(--bulb), 0 0 12px rgba(255, 217, 138, .45); }
 .chip.new::after { content: "New"; margin-left: 6px; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #fff; background: #a3141f; vertical-align: 1px; }
+
+/* Teams */
+.vsteams button { flex: 1; }
+.lteams { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 560px) { .lteams { grid-template-columns: 1fr; } }
+.lteam { border: 1.5px solid var(--pc); border-radius: 14px; padding: 10px; background: color-mix(in srgb, var(--pc) 7%, transparent); }
+.lteam h4 { margin: 0 0 8px; color: var(--pc); font-size: 15px; }
+.lteam h4 small { color: var(--mute); font-weight: 500; margin-left: 4px; }
+.lteam .lslots { grid-template-columns: 1fr; }
+.lslot .swap { font-size: 18px; padding: 2px 8px; color: var(--pc, var(--bulb)); margin-left: auto; }
+.lslot .swap + .kick { margin-left: 4px; }
+.dteams { grid-column: 1 / -1; display: flex; justify-content: center; gap: 10px; margin-top: 8px; }
+.dteams span { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; border: 1.5px solid var(--pc); font-size: 13px; color: var(--pc); }
+.dteams span.mine { background: color-mix(in srgb, var(--pc) 14%, transparent); }
+.dteams b { font-family: "Bebas Neue", sans-serif; font-size: 22px; color: var(--ink); }
+.rteams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 14px; }
+.rteam { border: 1.5px solid var(--pc); border-radius: 14px; padding: 10px 12px; text-align: center; display: grid; gap: 2px; }
+.rteam.win { box-shadow: 0 0 18px color-mix(in srgb, var(--pc) 40%, transparent); }
+.rteam span { color: var(--pc); font-weight: 600; }
+.rteam b { font-family: "Bebas Neue", sans-serif; font-size: 40px; line-height: 1; }
+.rteam small { color: var(--mute); }
+.lteam .lslot b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lteam .lslot .tag:not(.host) { display: none; }
