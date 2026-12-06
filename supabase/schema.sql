@@ -212,6 +212,16 @@ alter table public.films add column if not exists overview text;
 alter table public.films add column if not exists rating numeric(3,1);
 alter table public.films add column if not exists cert text;
 alter table public.films add column if not exists runtime int;
+alter table public.films add column if not exists budget bigint;
+alter table public.films add column if not exists revenue bigint;
+alter table public.films add column if not exists lang text;
+alter table public.films add column if not exists genres text[];
+alter table public.films add column if not exists collection text;
+alter table public.films add column if not exists released date;
+alter table public.films add column if not exists tagline text;
+alter table public.films add column if not exists director text;
+create index if not exists films_director on public.films (director);
+create index if not exists films_collection on public.films (collection);
 
 -- Hand picked behind the scenes facts for well known films, shown on the back of the poster card.
 create table if not exists public.film_facts (
@@ -226,9 +236,16 @@ language sql stable security definer set search_path = public
 as $$
   select json_build_object('id', f.id, 'title', f.title, 'year', f.year, 'poster', f.poster,
     'overview', f.overview, 'rating', f.rating, 'cert', f.cert, 'runtime', f.runtime,
+    'budget', f.budget, 'revenue', f.revenue, 'lang', f.lang, 'genres', f.genres,
+    'collection', f.collection, 'released', f.released, 'tagline', f.tagline, 'director', f.director,
     'fact', (select fact from film_facts where film_id = f.id),
     'votes_pct', (select round(100.0 * count(*) filter (where o.votes < f.votes) / greatest(count(*), 1)) from films o),
+    'rating_pct', case when f.rating is not null and f.votes >= 200 then (select round(100.0 * count(*) filter (where o.rating < f.rating) / greatest(count(*), 1)) from films o where o.votes >= 200) end,
     'year_rank', (select count(*) + 1 from films o where o.year = f.year and o.votes > f.votes),
+    'director_films', case when f.director is not null then (select count(*) from films o where o.director = f.director) end,
+    'collection_size', case when f.collection is not null then (select count(*) from films o where o.collection = f.collection) end,
+    'collection_pos', case when f.collection is not null then (select count(*) + 1 from films o where o.collection = f.collection and o.released < f.released) end,
+    'lang_films', case when f.lang is not null and f.lang <> 'en' then (select count(*) from films o where o.lang = f.lang) end,
     'named', (select count(*) from games g where f.id = any (g.found_ids)))
   from films f where f.id = p_id
 $$;

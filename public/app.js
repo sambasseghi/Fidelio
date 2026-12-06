@@ -689,17 +689,37 @@ const posterTile = f => {
   return `<figure class="poster" tabindex="0" data-film="${f.id}" title="${meta} · ${times}">${art}<figcaption><b>${esc(f.title)}</b>${f.year ? `<span>${f.year}</span>` : ""}<span>${times}</span></figcaption></figure>`;
 };
 // Opening a poster: a bigger poster with what the film is about, its age rating and its average rating.
-// A fact for the back of the card. Hand picked for the big films, otherwise worked out from the data.
-function filmFact(f) {
-  if (f.fact) return f.fact;
+// Facts for the back of the card. Big films have a hand written one; every film also gets
+// facts worked out from its data. Each flip shows a different one.
+const money = n => n >= 1e9 ? `$${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)} billion` : n >= 1e6 ? `$${Math.round(n / 1e6)} million` : `$${Math.round(n / 1e3)},000`;
+const LANG = (() => { try { return new Intl.DisplayNames(["en"], { type: "language" }); } catch (e) { return null; } })();
+function filmFacts(f) {
   const out = [];
-  if (f.named > 0) out.push(`Fidelio players have named ${f.title} ${f.named === 1 ? "once" : f.named.toLocaleString() + " times"} so far.`);
-  if (f.votes_pct >= 50) out.push(`It has more ratings on TMDB than ${f.votes_pct}% of the films in Fidelio.`);
-  else if (f.year) out.push(`It's one of the lesser known films in Fidelio, so naming it is a proper deep cut.`);
-  if (f.year && f.year_rank && f.year_rank <= 25) out.push(`It's the ${ordinal(f.year_rank)} most rated film from ${f.year} on TMDB.`);
+  if (f.fact) out.push(f.fact);
+  if (f.budget >= 100000 && f.revenue >= 100000) {
+    const x = f.revenue / f.budget;
+    if (x >= 10) out.push(`It made ${money(f.revenue)} worldwide, around ${Math.round(x)} times what it cost to make.`);
+    else if (x >= 1.5) out.push(`It cost ${money(f.budget)} to make and took ${money(f.revenue)} at the box office.`);
+    else if (x < .8) out.push(`It cost ${money(f.budget)} to make but only took ${money(f.revenue)} in cinemas.`);
+  } else if (f.revenue >= 5e8) out.push(`It took ${money(f.revenue)} at the box office worldwide.`);
+  if (f.director && f.director_films > 1) out.push(`It was directed by ${f.director}, who has ${f.director_films - 1} other film${f.director_films - 1 === 1 ? "" : "s"} you can name in Fidelio.`);
+  else if (f.director) out.push(`It was directed by ${f.director}.`);
+  if (f.collection && f.collection_size > 1) out.push(`It's film ${f.collection_pos} of ${f.collection_size} from the ${f.collection.replace(/\s*collection$/i, "")} series that you can name in Fidelio.`);
+  if (f.lang && f.lang !== "en" && LANG) { const l = LANG.of(f.lang); if (l && l !== f.lang) out.push(`It's in ${l}${f.lang_films > 1 ? `, one of ${f.lang_films.toLocaleString()} ${l} language films in Fidelio` : ""}.`); }
+  if (f.released) {
+    const d = new Date(f.released + "T12:00:00"), now = new Date(), age = now.getFullYear() - d.getFullYear();
+    if (d.getMonth() === now.getMonth() && age > 0) out.push(`It turns ${age} this month. It came out on ${d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`);
+    else if (d.getDate() === 13 && d.getDay() === 5) out.push(`It came out on Friday the 13th.`);
+  }
+  if (f.rating_pct >= 90) out.push(`It's rated higher than ${f.rating_pct}% of the well known films in Fidelio.`);
+  if (f.named > 0) out.push(`Fidelio players have named it ${f.named === 1 ? "once" : f.named.toLocaleString() + " times"} so far.`);
+  if (f.year && f.year_rank && f.year_rank <= 10) out.push(`It's the ${ordinal(f.year_rank)} most rated film from ${f.year} on TMDB.`);
+  else if (f.votes_pct >= 50) out.push(`It has more ratings on TMDB than ${f.votes_pct}% of the films in Fidelio.`);
+  else out.push(`It's one of the lesser known films in Fidelio, so naming it is a proper deep cut.`);
   if (f.runtime >= 150) out.push(`At ${Math.floor(f.runtime / 60)} hours ${f.runtime % 60} minutes, it's longer than most films.`);
   else if (f.runtime && f.runtime <= 85) out.push(`At just ${f.runtime} minutes, it's shorter than most feature films.`);
-  return out.slice(0, 2).join(" ") || `${f.title} is one of more than 47,000 films you can name in Fidelio.`;
+  if (f.genres && f.genres.length > 2) out.push(`It mixes ${f.genres.slice(0, -1).join(", ")} and ${f.genres[f.genres.length - 1]}.`);
+  return out;
 }
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
 async function openFilm(id, img) {
@@ -715,13 +735,24 @@ async function openFilm(id, img) {
   const cert = f.cert ? `<span class="fdc" title="Age rating">${esc(f.cert)}</span>` : "";
   // the poster is a card: tap it to flip it over and read a fact about the film
   const front = f.poster ? `<img src="https://image.tmdb.org/t/p/w500${esc(f.poster)}" alt="Poster for ${esc(f.title)}">` : `<span class="noposter">${esc(f.title)}</span>`;
-  box.querySelector(".fdp").innerHTML = `<button class="flip" type="button" aria-pressed="false" aria-label="Flip the poster for a fact about ${esc(f.title)}"><span class="flip-in"><span class="flip-front">${front}</span><span class="flip-back"><span class="fb-k">${f.fact ? "Behind the scenes" : "Did you know?"}</span><span class="fb-t">${esc(filmFact(f))}</span><span class="fb-s">Tap to flip back</span></span></span></button><p class="flip-hint">Tap the poster to flip it</p>`;
+  box.querySelector(".fdp").innerHTML = `<button class="flip" type="button" aria-pressed="false" aria-label="Flip the poster for a fact about ${esc(f.title)}"><span class="flip-in"><span class="flip-front">${front}</span><span class="flip-back"><span class="fb-k">Did you know?</span><span class="fb-t"></span><span class="fb-n"></span><span class="fb-s">Tap to flip back</span></span></span></button><p class="flip-hint">Tap the poster to flip it</p>`;
+  const card = box.querySelector(".flip");
+  card._facts = filmFacts(f); card._i = -1;
   box.querySelector(".fdt").innerHTML = `<h2>${esc(f.title)}</h2>${bits ? `<p class="fdm">${esc(bits)}</p>` : ""}${stars || cert ? `<div class="fdb">${cert}${stars}</div>` : ""}<p class="fdo">${f.overview ? esc(f.overview) : "No summary available yet."}</p><p class="fds">Details from TMDB</p>`;
 }
 $("filmOv").addEventListener("click", e => {
   if (e.target === $("filmOv") || e.target.closest("[data-fclose]")) { $("filmOv").classList.add("hide"); return; }
   const fl = e.target.closest(".flip");
-  if (fl) { const on = fl.getAttribute("aria-pressed") !== "true"; fl.setAttribute("aria-pressed", on); sfx.ticket(); }
+  if (fl) {
+    const on = fl.getAttribute("aria-pressed") !== "true";
+    // a new fact every time it flips over
+    if (on && fl._facts && fl._facts.length) {
+      fl._i = (fl._i + 1) % fl._facts.length;
+      fl.querySelector(".fb-t").textContent = fl._facts[fl._i];
+      fl.querySelector(".fb-n").textContent = fl._facts.length > 1 ? `Fact ${fl._i + 1} of ${fl._facts.length} · flip again for another` : "";
+    }
+    fl.setAttribute("aria-pressed", on); sfx.ticket();
+  }
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("filmOv").classList.contains("hide")) { e.stopImmediatePropagation(); $("filmOv").classList.add("hide"); } }, true);
 $("pfBox").addEventListener("keydown", e => { const tile = e.target.closest && e.target.closest(".poster"); if (tile && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openFilm(+tile.dataset.film, tile.querySelector("img")); } });

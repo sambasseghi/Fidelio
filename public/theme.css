@@ -247,6 +247,7 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
 }
 .fb-k { font-family: "Bebas Neue", sans-serif; font-size: 22px; letter-spacing: .1em; color: #8a1220; text-align: center; }
 .fb-t { font-size: 15px; line-height: 1.5; text-align: center; }
+.fb-n { font-size: 11px; color: #7a5a34; text-align: center; }
 .fb-s { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #7a5a34; text-align: center; margin-top: 4px; }
 .flip-hint { margin: 10px 0 0; text-align: center; font-size: 12px; color: var(--mute); letter-spacing: .06em; }
 @media (prefers-reduced-motion: reduce) { .flip-in { transition: none; } }
