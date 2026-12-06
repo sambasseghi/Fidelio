@@ -248,7 +248,7 @@ async function start() {
     game = { id: g.id, mode, end: Date.parse(g.ends_at) - offset, dur: mode * 60000, over: false, count: 0, local: new Set(), pending: new Set() };
     loadIndex();
     $("filmCount").textContent = `${Number(g.films).toLocaleString()} films to find`;
-    $("chips").innerHTML = ""; $("cnt").textContent = "0"; $("fb").textContent = ""; $("fb").className = "fb";
+    $("chips").innerHTML = ""; hidePoster(); $("gPoster").classList.remove("slot"); $("gPoster").innerHTML = ""; $("cnt").textContent = "0"; $("fb").textContent = ""; $("fb").className = "fb";
     $("gIn").value = ""; $("gIn").disabled = false;
     show("game"); $("gIn").focus();
     clearInterval(tick); tick = setInterval(step, 250); step();
@@ -262,7 +262,28 @@ function step() {
   $("bar").style.width = Math.max(0, left / game.dur * 100) + "%";
   if (left <= 0) finish(true);
 }
-function showResult(v, r, g) {
+// Poster of the latest correct answer, shown under the box until the next answer comes in.
+const posterCache = new Map();
+let posterTurn = 0;
+function hidePoster() { posterTurn++; const el = $("gPoster"); if (el) el.classList.remove("on"); }
+async function showPoster(title, id) {
+  const turn = ++posterTurn, el = $("gPoster");
+  if (!el) return;
+  el.classList.remove("on");
+  if (id == null && FIDX) { const e = FIDX.get(fkey(title)); if (e) id = e[0]; }
+  if (id == null) return;
+  let path = posterCache.get(id);
+  if (path === undefined) { try { path = await rpc("film_poster", { p_id: id }); } catch (e) { path = null; } posterCache.set(id, path); }
+  if (!path || turn !== posterTurn) return;
+  const img = new Image();
+  img.onload = () => {
+    if (turn !== posterTurn) return;
+    el.innerHTML = ""; img.alt = `Poster for ${title}`; el.appendChild(img);
+    el.classList.add("slot"); requestAnimationFrame(() => el.classList.add("on"));
+  };
+  img.src = "https://image.tmdb.org/t/p/w185" + path;
+}
+function showResult(v, r, g, id) {
   const fb = $("fb");
   if (r.status === "ok") {
     fb.textContent = v.trim().toLowerCase() === r.title.toLowerCase() ? `✓ ${r.title}` : `✓ Counted as ${r.title}`;
@@ -270,8 +291,9 @@ function showResult(v, r, g) {
     sfx.correct();
     const c = document.createElement("span"); c.className = "chip"; c.textContent = r.title; $("chips").prepend(c);
     setTimeout(() => fire("fid:correct"), 0);
-  } else if (r.status === "dup") { fb.textContent = `Already got ${r.title}`; fb.className = "fb dup"; sfx.dup(); }
-  else if (r.status === "none") { fb.textContent = `"${v.trim()}" isn't on our film list`; fb.className = "fb no"; sfx.wrong(); }
+    showPoster(r.title, id);
+  } else if (r.status === "dup") { fb.textContent = `Already got ${r.title}`; fb.className = "fb dup"; sfx.dup(); hidePoster(); }
+  else if (r.status === "none") { fb.textContent = `"${v.trim()}" isn't on our film list`; fb.className = "fb no"; sfx.wrong(); hidePoster(); }
   else if (r.status === "over") { finish(true); }
   if (typeof r.count === "number" && r.count >= g.count) { g.count = r.count; $("cnt").textContent = r.count; }
 }
@@ -309,7 +331,7 @@ function accept(v, id, g) {
   if (g.local.has(id)) { showResult(v, { status: "dup", title }, g); return; }
   g.local.add(id);
   g.count++;
-  showResult(v, { status: "ok", title, count: g.count }, g);
+  showResult(v, { status: "ok", title, count: g.count }, g, id);
   const chip = $("chips").firstElementChild;
   const undo = () => { g.local.delete(id); g.count = Math.max(0, g.count - 1); if (chip) chip.remove(); $("cnt").textContent = g.count; };
   const p = rpc("auto_guess", { p_game: g.id, p_guess: v, p_force: true }).then(r => {

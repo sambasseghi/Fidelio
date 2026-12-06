@@ -186,3 +186,10 @@ html.fx .lb::after, html.fx .card::after { background: radial-gradient(260px cir
 .logo, html.fx .logo { padding-top: 0; }
 .marquee { margin-top: -18px; }
 @media (max-width: 520px) { .marquee { margin-top: 2px; } }
+
+/* Poster of the latest correct answer, under the box */
+.gposter { display: flex; justify-content: center; height: 0; overflow: hidden; transition: height .25s ease; }
+.gposter.slot { height: 196px; margin-bottom: 10px; }
+.gposter img { height: 186px; width: auto; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 4px; border: 2px solid var(--brass); box-shadow: 0 0 0 4px #1a100a, 0 14px 30px -12px #000, 0 0 28px rgba(255, 190, 90, .18); opacity: 0; transform: translateY(6px) scale(.97); transition: opacity .25s ease, transform .25s ease; }
+.gposter.on img { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .gposter, .gposter img { transition: none; } }

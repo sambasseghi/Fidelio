@@ -207,6 +207,11 @@ as $$
              from film_keys))
 $$;
 
+-- Poster for one film, shown under the box after a correct answer.
+create or replace function public.film_poster(p_id bigint) returns text
+language sql stable security definer set search_path = public
+as $$ select poster from films where id = p_id $$;
+
 -- ---------------------------------------------------------------------
 -- Helpers
 -- ---------------------------------------------------------------------
