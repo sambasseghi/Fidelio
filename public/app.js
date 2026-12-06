@@ -259,6 +259,15 @@ const sfx = {
     });
     tone(ctx, { f: 261.63, at: .11, dur: .5, gain: .05, attack: .01 });
   },
+  // Share: a soft whoosh sending it off, then a little sparkle of high notes.
+  share() {
+    streak = 0;
+    const ctx = audio(); if (!ctx) return;
+    noise(ctx, { dur: .28, gain: .07, freq: 600, sweep: 4200, q: .7 });
+    [1318.51, 1567.98, 2093].forEach((f, i) => {
+      tone(ctx, { f, at: .16 + i * .055, dur: .22, gain: .045 - i * .008 });
+    });
+  },
   // Running out of time: a heartbeat each second with a soft tick on top.
   // It gets a little louder and higher as time runs down, and doubles up in the last five seconds.
   pulse(left, total) {
@@ -567,6 +576,7 @@ $("again").onclick = () => { sfx.start(); start(); };
 $("playBtn").onclick = () => { sfx.start(); start(); };
 $("homeBtn").onclick = () => { sfx.home(); show("home"); loadBoard(); };
 $("share").onclick = async () => {
+  sfx.share();
   if (!pending) return;
   const t = `I named ${pending.score} film${pending.score === 1 ? "" : "s"} in ${pending.mode} minute${pending.mode > 1 ? "s" : ""} on Fidelio. Can you beat me? ${location.origin}`;
   try { await navigator.clipboard.writeText(t); $("share").textContent = "Copied"; } catch (e) { $("share").textContent = "Copy failed"; }
