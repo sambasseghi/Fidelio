@@ -22,6 +22,7 @@ const guessCountry = () => {
   if (tz.startsWith("America/")) return "United States";
   return "United Kingdom";
 };
+const fire = (n, d) => document.dispatchEvent(new CustomEvent(n, { detail: d }));
 const toast = t => { const el = $("toast"); el.textContent = t; el.classList.remove("hide"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add("hide"), 3600); };
 const closeAll = () => document.querySelectorAll(".ov").forEach(o => o.classList.add("hide"));
 document.querySelectorAll(".ov").forEach(o => o.addEventListener("click", e => { if (e.target === o) o.classList.add("hide"); }));
@@ -77,6 +78,7 @@ const renderBoard = () => {
   $("more").classList.toggle("hide", total <= 10);
   list.innerHTML = rows.length ? rows.map(row).join("") : empty("No scores here yet. Be the first.");
   renderMe();
+  fire("fid:board");
 };
 async function loadBoard() {
   const seq = ++boardSeq;
@@ -174,6 +176,7 @@ const show = v => {
   ["home", "game", "end", "legal"].forEach(x => $(x).classList.toggle("hide", x !== v));
   $("foot").classList.toggle("hide", v === "game");
   $("hdr").classList.toggle("hide", v === "game");
+  fire("fid:view", v);
 };
 const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 async function start() {
@@ -206,6 +209,7 @@ function showResult(v, r, g) {
     fb.textContent = v.trim().toLowerCase() === r.title.toLowerCase() ? `✓ ${r.title}` : `✓ Counted as ${r.title}`;
     fb.className = "fb ok";
     const c = document.createElement("span"); c.className = "chip"; c.textContent = r.title; $("chips").prepend(c);
+    setTimeout(() => fire("fid:correct"), 0);
   } else if (r.status === "dup") { fb.textContent = `Already got ${r.title}`; fb.className = "fb dup"; }
   else if (r.status === "none") { fb.textContent = `"${v.trim()}" isn't on our film list`; fb.className = "fb no"; }
   else if (r.status === "over") { finish(true); }
@@ -297,6 +301,7 @@ async function finish(timeUp) {
   if (!me && r.score > 0) local.set("pending", { id: g.id, at: Date.now() });
   renderCta();
   show("end");
+  fire("fid:end", r.score);
 }
 function renderCta() {
   const c = $("endCta"), r = pending && pending.result;

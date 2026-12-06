@@ -27,6 +27,22 @@ button{cursor:pointer}
 .btn.primary{background:var(--red);border-color:var(--red);color:var(--redink)}
 .note{font-size:13px;color:var(--mute);text-align:center;margin:10px 0 0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Visual effects, only switched on when fx.js loads. Smooth scroll by Lenis, animation by GSAP. */
+html.lenis,html.lenis body{height:auto}
+.lenis [data-lenis-prevent]{overscroll-behavior:contain}
+html.fx body{background:transparent}
+.fx-bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:var(--bg)}
+.fx-bg i{position:absolute;border-radius:50%;filter:blur(40px)}
+.fx-bg .b1{width:70vmax;height:70vmax;top:-30vmax;left:-25vmax;background:radial-gradient(circle,light-dark(rgba(179,18,58,.20),rgba(255,79,116,.30)),transparent 68%)}
+.fx-bg .b2{width:65vmax;height:65vmax;bottom:-32vmax;right:-22vmax;background:radial-gradient(circle,light-dark(rgba(232,165,72,.22),rgba(138,52,160,.32)),transparent 68%)}
+.fx-bg .b3{width:45vmax;height:45vmax;top:28%;left:38%;background:radial-gradient(circle,light-dark(rgba(214,120,150,.16),rgba(90,25,60,.40)),transparent 70%)}
+.fx-bg .grain{position:absolute;inset:0;opacity:.12;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+html.fx .lb,html.fx .card,html.fx .modal{background:color-mix(in srgb,var(--card) 80%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.25);backdrop-filter:blur(16px) saturate(1.25);box-shadow:0 24px 60px -36px light-dark(rgba(80,10,30,.45),rgba(0,0,0,.8))}
+html.fx .lb,html.fx .card{position:relative}
+html.fx .lb::after,html.fx .card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(280px circle at var(--mx,-999px) var(--my,-999px),color-mix(in srgb,var(--red) 11%,transparent),transparent 70%)}
+.fx-sparks{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:50}
+.fx-word{font-weight:inherit;display:inline-block}
+html.fx .logo h1{overflow:hidden;padding:.06em .02em .1em}
 </style>
 </head>
 <body>
@@ -73,6 +89,14 @@ header{position:absolute;top:12px;right:max(16px,3vw);display:flex;flex-directio
 .times button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .play{display:block;width:100%;max-width:320px;margin:0 auto;min-height:68px;border:0;border-radius:18px;background:var(--red);color:#fff;font:700 24px/1 Inter,sans-serif;box-shadow:0 10px 24px -10px var(--red);transition:transform .15s}
 .play:hover{transform:translateY(-2px)}
+html.fx .times{position:relative}
+.fx-ind{position:absolute;left:0;top:0;border-radius:999px;background:var(--ink);box-shadow:0 8px 20px -10px var(--ink);pointer-events:none}
+html.fx .times button{position:relative;background:color-mix(in srgb,var(--card) 72%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:color .25s,border-color .25s}
+html.fx .times button[aria-pressed=true]{background:transparent;color:var(--bg);border-color:transparent}
+html.fx .play{position:relative;overflow:hidden;transition:box-shadow .3s;background:linear-gradient(135deg,var(--red),color-mix(in srgb,var(--red) 72%,#ff8a3d));box-shadow:0 14px 34px -14px var(--red)}
+html.fx .play:hover{transform:none;box-shadow:0 20px 44px -14px var(--red)}
+html.fx .play::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.38) 50%,transparent 65%);transform:translateX(-120%);transition:transform .9s ease}
+html.fx .play:hover::after{transform:translateX(120%)}
 .play small{display:block;font-size:13px;font-weight:500;opacity:.85;margin-top:6px}
 </style>
 <main id="home">
@@ -120,7 +144,7 @@ header{position:absolute;top:12px;right:max(16px,3vw);display:flex;flex-directio
       </div>
       <input class="search" id="search" type="search" placeholder="Search for a player" autocomplete="off" aria-label="Search for a player">
     </div>
-    <div class="list" id="list"></div>
+    <div class="list" id="list" data-lenis-prevent></div>
     <button class="more" id="more">Show more</button>
     <div class="me" id="me"></div>
   </section>
@@ -260,6 +284,10 @@ header{position:absolute;top:12px;right:max(16px,3vw);display:flex;flex-directio
 <div class="toast hide" id="toast" role="status"></div>
 
 <script src="config.js"></script>
+<script defer src="vendor/gsap.min.js"></script>
+<script defer src="vendor/SplitText.min.js"></script>
+<script defer src="https://unpkg.com/lenis@1.3.30/dist/lenis.min.js"></script>
 <script type="module" src="app.js"></script>
+<script defer src="fx.js"></script>
 </body>
 </html>
