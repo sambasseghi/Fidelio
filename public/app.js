@@ -388,7 +388,7 @@ let game = null, tick = 0, queue = Promise.resolve(), played = 0, pending = null
 const show = v => {
   ["home", "game", "end", "legal", "duel"].forEach(x => $(x).classList.toggle("hide", x !== v));
   $("homeIcon").classList.toggle("hide", v !== "end");
-  music.set(v === "game" || v === "duel" ? "game" : "lobby"); music.setDuck(false); neonHum.sync();
+  music.set(v === "game" || (v === "duel" && room && room.phase === "play") ? "game" : "lobby"); music.setDuck(false); neonHum.sync();
   $("foot").classList.toggle("hide", v === "game" || v === "duel");
   $("hdr").classList.toggle("hide", v === "game" || v === "duel");
   fire("fid:view", v);
@@ -1034,7 +1034,7 @@ $("pfBox").addEventListener("click", async e => {
   if (tile) { openFilm(+tile.dataset.film, tile.querySelector("img")); return; }
   if (t.closest("[data-close]")) { closeAll(); return; }
   try {
-    if (t.closest("[data-vs]")) { openChallenge(n); return; }
+    if (t.closest("[data-vs]")) { openFriendsPlay({ tab: "host", invite: n }); return; }
     if (t.closest("[data-padd]")) { const r = await rpc("send_friend_request", { p_username: n }); toast(r === "accepted" ? `You and ${n} are now friends` : `Friend request sent to ${n}`); await loadFriends(); openProfile(n); loadBoard(); return; }
     if (t.closest("[data-pacc]")) { await rpc("respond_friend_request", { p_username: n, p_accept: true }); toast(`You and ${n} are now friends`); await loadFriends(); openProfile(n); loadBoard(); return; }
     if (t.closest("[data-rm]")) { await rpc("remove_friend", { p_username: n }); await loadFriends(); openProfile(n); loadBoard(); return; }
@@ -1226,14 +1226,17 @@ window.addEventListener("hashchange", () => { const k = location.hash.slice(1); 
 })();
 
 
-/* ---------- versus ----------
-   Challenge a friend. Head to head: same timer, films hidden until the end.
-   Turn by turn: name a film to pass the turn, each turn has its own timer, no repeats.
+/* ---------- play with friends ----------
+   Rooms hold up to 6 players. The host picks the mode and timer and gets a short code.
+   Anyone with the code can join, guests included. Signed in hosts can also invite friends.
+   Head to head: everyone plays at once, films hidden until the end. Most films wins.
+   Turn by turn: take turns in order. Run out of time on your turn and you're out. Last one in wins.
    The server keeps the clock and the rules. The page checks in every second or so. */
 const VS_MODES = {
-  race: { name: "Head to head", blurb: "You both play at the same time. You can't see each other's films until the end. Most films wins." },
-  turns: { name: "Turn by turn", blurb: "Take turns naming films. Each turn has a timer. Run out of time and you lose. No repeats." },
+  race: { name: "Head to head", blurb: "Everyone plays at the same time. Nobody sees anyone else's films until the end. Most films wins." },
+  turns: { name: "Turn by turn", blurb: "Take turns naming films. Each turn has a timer. Run out of time and you're out. Last one standing wins. No repeats." },
 };
+const SEAT_COLS = ["#ffd98a", "#ff8a6a", "#8fd3ff", "#b6f08a", "#e3a6ff", "#ffb35c"];
 const dur = s => s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} sec` : ""}` : `${s} sec`;
 const vsLabel = (mode, s) => mode === "turns" ? `Turn by turn · ${dur(s)} a turn` : `Head to head · ${dur(s)}`;
 const recText = (r, name) => r ? (r.wins + r.losses + r.draws ? `You ${r.wins} · ${esc(name)} ${r.losses}${r.draws ? ` · ${r.draws} draw${r.draws > 1 ? "s" : ""}` : ""}` : `You haven't played ${esc(name)} yet.`) : "";
@@ -1241,230 +1244,316 @@ async function showRecord(name, el) {
   if (!el) return;
   try { const r = await rpc("duel_record", { p_username: name }); el.innerHTML = recText(r, name); } catch (e) { el.textContent = ""; }
 }
+// Guests are recognised by a random secret kept in this browser.
+const TOKEN = (() => {
+  let t = local.get("guest_token", null);
+  if (!t || t.length < 32) { const a = new Uint8Array(16); crypto.getRandomValues(a); t = [...a].map(x => x.toString(16).padStart(2, "0")).join(""); local.set("guest_token", t); }
+  return t;
+})();
+const rr = (fn, args = {}) => rpc(fn, { ...args, p_token: TOKEN });
+const closeX = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>`;
 
-// The challenge window: pick a mode and a timer, then send the invite.
-const vsPick = { mode: "race", race: 300, turns: 20 };
-function openChallenge(name) {
+// The friends window: host a room or join one with a code.
+const vsPick = { tab: "host", mode: "race", race: 300, turns: 20, invite: null, code: "", name: local.get("guest_name", "") };
+function openFriendsPlay(opts = {}) {
   closeAll();
-  const box = $("vsBox");
-  box.dataset.name = name;
-  const presets = { race: [60, 180, 300, 600], turns: [10, 20, 30, 60] };
-  const render = () => {
-    const m = vsPick.mode, s = vsPick[m];
-    box.innerHTML = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
-      <h2>Challenge ${esc(name)}</h2>
-      <h3>Game mode</h3>
-      <div class="vsmodes">${Object.entries(VS_MODES).map(([k, v]) => `<button type="button" class="vsmode" data-mode="${k}" aria-pressed="${k === m}"><b>${v.name}</b><span>${v.blurb}</span></button>`).join("")}</div>
-      <h3>${m === "turns" ? "Time for each turn" : "Game length"}</h3>
-      <div class="vstimes">${presets[m].map(x => `<button type="button" data-sec="${x}" aria-pressed="${x === s}">${dur(x)}</button>`).join("")}</div>
-      <div class="vscustom"><span>Custom</span>${m === "turns"
-        ? `<input type="number" id="vsS" min="5" max="300" value="${s}" aria-label="Seconds per turn"><span>seconds</span>`
-        : `<input type="number" id="vsM" min="0" max="60" value="${Math.floor(s / 60)}" aria-label="Minutes"><span>min</span><input type="number" id="vsS" min="0" max="59" value="${s % 60}" aria-label="Seconds"><span>sec</span>`}</div>
-      <p class="vserr" id="vsErr"></p>
-      <div class="mact"><button class="btn" data-close>Cancel</button><button class="btn primary" id="vsSend">Send invite</button></div>`;
-  };
-  render();
-  box._render = render;
+  Object.assign(vsPick, opts);
+  renderFriendsPlay();
   $("vsOv").classList.remove("hide");
 }
+function renderFriendsPlay() {
+  const box = $("vsBox"), m = vsPick.mode, s = vsPick[m];
+  const presets = { race: [60, 180, 300, 600], turns: [10, 20, 30, 60] };
+  const nameRow = me ? "" : `<label for="vsName">Your name</label><input id="vsName" maxlength="16" placeholder="What should others call you?" value="${esc(vsPick.name)}" autocomplete="nickname">`;
+  const host = `
+    <h3>Game mode</h3>
+    <div class="vsmodes">${Object.entries(VS_MODES).map(([k, v]) => `<button type="button" class="vsmode" data-mode="${k}" aria-pressed="${k === m}"><b>${v.name}</b><span>${v.blurb}</span></button>`).join("")}</div>
+    <h3>${m === "turns" ? "Time for each turn" : "Game length"}</h3>
+    <div class="vstimes">${presets[m].map(x => `<button type="button" data-sec="${x}" aria-pressed="${x === s}">${dur(x)}</button>`).join("")}</div>
+    <div class="vscustom"><span>Custom</span>${m === "turns"
+      ? `<input type="number" id="vsS" min="5" max="300" value="${s}" aria-label="Seconds per turn"><span>seconds</span>`
+      : `<input type="number" id="vsM" min="0" max="60" value="${Math.floor(s / 60)}" aria-label="Minutes"><span>min</span><input type="number" id="vsS" min="0" max="59" value="${s % 60}" aria-label="Seconds"><span>sec</span>`}</div>
+    ${nameRow}
+    <p class="vserr" id="vsErr"></p>
+    <div class="mact"><button class="btn" data-close>Cancel</button><button class="btn primary" id="vsCreate">${vsPick.invite ? `Create room and invite ${esc(vsPick.invite)}` : "Create room"}</button></div>`;
+  const join = `
+    <label for="vsCode">Room code</label>
+    <input id="vsCode" class="codein" maxlength="5" placeholder="ABCDE" value="${esc(vsPick.code)}" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    ${nameRow}
+    <p class="vserr" id="vsErr"></p>
+    <div class="mact"><button class="btn" data-close>Cancel</button><button class="btn primary" id="vsJoin">Join room</button></div>`;
+  box.innerHTML = `${closeX}<h2>Play with friends</h2>
+    <div class="vstabs"><button type="button" data-tab="host" aria-pressed="${vsPick.tab === "host"}">Host a room</button><button type="button" data-tab="join" aria-pressed="${vsPick.tab === "join"}">Join with a code</button></div>
+    <p class="note" style="margin:10px 0 0">${vsPick.tab === "host" ? "Up to 6 players. You'll get a code to share, and anyone can join with it, even without an account." : "Ask the host for their 5 letter room code."}</p>
+    ${vsPick.tab === "host" ? host : join}`;
+  if (vsPick.tab === "join") setTimeout(() => $("vsCode") && $("vsCode").focus(), 30);
+}
 $("vsOv").addEventListener("click", async e => {
-  const t = e.target, box = $("vsBox");
+  const t = e.target;
   if (t === $("vsOv") || t.closest("[data-close]")) { closeAll(); return; }
-  const md = t.closest("[data-mode]"); if (md) { sfx.ticket(); vsPick.mode = md.dataset.mode; box._render(); return; }
-  const sc = t.closest("[data-sec]"); if (sc) { sfx.ticket(); vsPick[vsPick.mode] = +sc.dataset.sec; box._render(); return; }
-  if (t.closest("[data-vscancel]")) { try { await rpc("duel_leave", { p_id: t.closest("[data-vscancel]").dataset.vscancel }); } catch (x) {} closeAll(); toast("Invite cancelled"); pollDuels(); return; }
-  if (t.id === "vsSend") {
-    const s = vsPick[vsPick.mode];
+  const tb = t.closest("[data-tab]"); if (tb) { sfx.flap(); vsPick.tab = tb.dataset.tab; renderFriendsPlay(); return; }
+  const md = t.closest("[data-mode]"); if (md) { sfx.ticket(); vsPick.mode = md.dataset.mode; renderFriendsPlay(); return; }
+  const sc = t.closest("[data-sec]"); if (sc) { sfx.ticket(); vsPick[vsPick.mode] = +sc.dataset.sec; renderFriendsPlay(); return; }
+  if (t.id === "vsCreate" || t.id === "vsJoin") {
+    const name = $("vsName") ? $("vsName").value.trim() : null;
+    if (!me && (!name || name.length < 2)) { $("vsErr").textContent = "Please add a name of at least 2 letters."; return; }
+    if (name) { vsPick.name = name; local.set("guest_name", name); }
     t.disabled = true;
     try {
-      const id = await rpc("duel_invite", { p_username: box.dataset.name, p_mode: vsPick.mode, p_seconds: s });
-      sfx.share();
-      box.innerHTML = `<h2>Invite sent</h2><p>${vsLabel(vsPick.mode, s)}</p><p class="vswait"><span class="dots"><i></i><i></i><i></i></span> Waiting for ${esc(box.dataset.name)} to accept</p><p class="note">The game starts as soon as they accept. Invites last 10 minutes.</p><div class="mact"><button class="btn" data-vscancel="${id}">Cancel invite</button></div>`;
-      vsWaiting = id; pollDuels();
+      let r;
+      if (t.id === "vsCreate") {
+        r = await rr("room_create", { p_mode: vsPick.mode, p_seconds: vsPick[vsPick.mode], p_name: name, p_avatar: Math.random() * 6 | 0 });
+        if (vsPick.invite) { try { await rr("room_invite", { p_room: r.id, p_username: vsPick.invite }); } catch (x) { toast(x.message); } }
+      } else {
+        const code = $("vsCode").value.trim().toUpperCase();
+        if (code.length !== 5) { $("vsErr").textContent = "Room codes are 5 letters long."; t.disabled = false; return; }
+        r = await rr("room_join", { p_code: code, p_name: name, p_avatar: Math.random() * 6 | 0 });
+      }
+      vsPick.invite = null; vsPick.code = "";
+      sfx.share(); closeAll(); openRoom(r.id);
     } catch (x) { $("vsErr").textContent = x.message; t.disabled = false; }
   }
 });
 $("vsOv").addEventListener("input", e => {
   const m = vsPick.mode;
+  if (e.target.id === "vsCode") { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); vsPick.code = e.target.value; return; }
+  if (e.target.id === "vsName") { vsPick.name = e.target.value; return; }
   if (m === "turns" && e.target.id === "vsS") vsPick.turns = Math.max(5, Math.min(300, +e.target.value || 5));
-  if (m === "race" && (e.target.id === "vsM" || e.target.id === "vsS")) {
-    const mm = +($("vsM").value || 0), ss = +($("vsS").value || 0);
-    vsPick.race = Math.max(30, Math.min(3600, mm * 60 + ss));
-  }
+  if (m === "race" && (e.target.id === "vsM" || e.target.id === "vsS")) vsPick.race = Math.max(30, Math.min(3600, (+($("vsM").value || 0)) * 60 + (+($("vsS").value || 0))));
   document.querySelectorAll("#vsBox [data-sec]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.sec === vsPick[m]));
 });
+$("vsOv").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); ($("vsCreate") || $("vsJoin")).click(); } });
+$("friendsPlay").onclick = () => { sfx.ticket(); openFriendsPlay({ tab: "host", invite: null }); };
 
-// Checking for invites and games. Every few seconds while signed in.
-let vsWaiting = null, vsSeen = new Set(), duelsT = 0, DUELS = { incoming: [], outgoing: [], active: [] };
+// Invites and getting back into a room you're already in.
+let roomsT = 0, ROOMS = { invites: [], current: null }, vsSeen = new Set();
 async function pollDuels() {
-  clearTimeout(duelsT);
-  if (!me || !configured) { DUELS = { incoming: [], outgoing: [], active: [] }; renderInvites(); return; }
-  try { DUELS = await rpc("my_duels"); } catch (e) { duelsT = setTimeout(pollDuels, 8000); return; }
+  clearTimeout(roomsT);
+  if (me && configured) {
+    try { ROOMS = await rpc("my_rooms"); } catch (e) { ROOMS = { invites: [], current: null }; }
+  } else ROOMS = { invites: [], current: null };
   renderInvites();
-  // jump into a game that just started, unless a solo round is going
-  const act = DUELS.active[0];
-  if (act && !duel && (!game || game.over)) openDuel(act.id);
-  if (vsWaiting && !DUELS.outgoing.some(x => x.id === vsWaiting) && !act) { vsWaiting = null; if (!$("vsOv").classList.contains("hide")) { closeAll(); toast("Your friend didn't accept this time"); } }
-  duelsT = setTimeout(pollDuels, duel ? 15000 : vsWaiting ? 2000 : 4000);
+  const busy = room || (game && !game.over);
+  if (!busy) {
+    const cur = ROOMS.current || (!me && local.get("room", null));
+    if (cur) openRoom(cur, true);
+  }
+  roomsT = setTimeout(pollDuels, room ? 15000 : 4000);
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pollDuels(); });
 function renderInvites() {
-  const box = $("vsInvites"), inc = DUELS.incoming || [];
-  if (!inc.length || duel || (game && !game.over)) { box.classList.add("hide"); box.innerHTML = ""; return; }
-  inc.forEach(x => { if (!vsSeen.has(x.id)) { vsSeen.add(x.id); sfx.share(); } });
-  box.innerHTML = inc.map(x => `<div class="vsinv">${avHtml(x.avatar)}<div><b>${esc(x.from)} challenged you</b><span>${vsLabel(x.mode, x.seconds)}</span></div><button class="btn" data-dec="${x.id}">Decline</button><button class="btn primary" data-acc="${x.id}">Accept</button></div>`).join("");
+  const box = $("vsInvites"), inc = (ROOMS.invites || []);
+  if (!inc.length || room || (game && !game.over)) { box.classList.add("hide"); box.innerHTML = ""; return; }
+  inc.forEach(x => { if (!vsSeen.has(x.room)) { vsSeen.add(x.room); sfx.share(); } });
+  box.innerHTML = inc.map(x => `<div class="vsinv">${avHtml(x.avatar)}<div><b>${esc(x.from)} invited you to play</b><span>${vsLabel(x.mode, x.seconds)} · ${x.players} in the room</span></div><button class="btn" data-dec="${x.room}">Decline</button><button class="btn primary" data-acc="${x.code}">Join</button></div>`).join("");
   box.classList.remove("hide");
 }
 $("vsInvites").addEventListener("click", async e => {
   const a = e.target.closest("[data-acc]"), d = e.target.closest("[data-dec]");
-  if (!a && !d) return;
   try {
-    await rpc("duel_respond", { p_id: (a || d).dataset[a ? "acc" : "dec"], p_accept: !!a });
-    if (a) { sfx.start(); openDuel(a.dataset.acc); } else pollDuels();
+    if (a) { const r = await rr("room_join", { p_code: a.dataset.acc }); sfx.start(); openRoom(r.id); }
+    else if (d) { await rpc("room_decline", { p_room: d.dataset.dec }); pollDuels(); }
   } catch (x) { toast(x.message); pollDuels(); }
 });
 
-/* The versus game screen */
-let duel = null;
-async function openDuel(id) {
+/* The room screen: lobby, game and results */
+let room = null;
+async function openRoom(id, quiet) {
+  if (room && room.id === id) return;
   closeAll();
-  duel = { id, st: null, off: 0, named: new Set(), busy: false, tick: 0, poll: 0, lastLog: 0, lastTurn: null, beat: null, ended: false };
-  $("dIn").value = ""; $("dFb").textContent = ""; $("dFb").className = "fb";
-  $("dRes").classList.add("hide"); $("dPlay").classList.remove("hide");
+  room = { id, st: null, off: 0, named: new Set(), busy: false, tick: 0, poll: 0, lastLog: 0, lastTurn: null, beat: null, ended: false, phase: null };
+  local.set("room", id);
+  const ok = await roomSync(true);
+  if (!ok) { room = null; local.set("room", null); if (!quiet) toast("That room has closed"); return; }
   show("duel");
   renderInvites();
-  await duelSync();
-  duel.tick = setInterval(duelTick, 100);
+  room.tick = setInterval(roomTick, 100);
 }
-async function duelSync() {
-  const d = duel; if (!d) return;
+async function roomSync(first) {
+  const d = room; if (!d) return false;
   clearTimeout(d.poll);
   let s;
-  try { s = await rpc("duel_state", { p_id: d.id }); } catch (e) { d.poll = setTimeout(duelSync, 2000); return; }
-  if (duel !== d) return;
+  try { s = await rr("room_state", { p_room: d.id }); }
+  catch (e) { if (first) return false; d.poll = setTimeout(roomSync, 2000); return true; }
+  if (room !== d) return false;
+  if (s.status === "closed") { if (first) return false; leaveRoom(); toast("The room was closed"); return false; }
   d.off = Date.now() - Date.parse(s.server_now);
-  const first = !d.st; d.st = s;
-  if (first) renderDuelHead();
-  if (s.mode === "turns") renderLog(); else renderMine();
-  if (s.status === "finished") { duelEnd(); return; }
-  if (s.status !== "active") { leaveDuel(); toast("That game is no longer running"); return; }
-  if (s.mode === "turns" && d.lastTurn !== null && d.lastTurn !== s.my_turn && s.my_turn) { sfx.dup(); $("dIn").focus(); }
-  d.lastTurn = s.my_turn;
-  d.poll = setTimeout(duelSync, s.mode === "turns" ? (s.my_turn ? 1500 : 700) : 2000);
+  d.st = s;
+  const phase = s.status === "lobby" ? "lobby" : s.status === "active" ? "play" : "done";
+  if (phase !== d.phase) { d.phase = phase; setPhase(phase); }
+  if (phase === "lobby") renderLobby();
+  else if (phase === "play") { renderRoomHead(); if (s.mode === "turns") renderLog(); else renderMine(); }
+  else { roomEnd(); return true; }
+  const myTurn = s.mode === "turns" && s.turn === s.me;
+  if (phase === "play" && s.mode === "turns" && d.lastTurn !== null && d.lastTurn !== myTurn && myTurn) { sfx.dup(); $("dIn").focus(); }
+  d.lastTurn = myTurn;
+  d.poll = setTimeout(roomSync, phase === "lobby" ? 1500 : s.mode === "turns" ? (myTurn ? 1500 : 700) : 2000);
+  return true;
 }
-const sNow = () => Date.now() - (duel ? duel.off : 0);
-function renderDuelHead() {
-  const s = duel.st;
-  $("dHead").innerHTML = `<div class="dside">${avHtml(me.avatar)}<b>You</b></div><div class="dvs"><span>${VS_MODES[s.mode].name}</span><small>${s.mode === "turns" ? `${dur(s.seconds)} a turn` : dur(s.seconds)}</small></div><div class="dside">${avHtml(s.opponent.avatar)}<b>${esc(s.opponent.username)}</b></div>`;
-  $("dPlay").dataset.mode = s.mode;
-  $("dNote").textContent = s.mode === "turns" ? "You can see each other's films. You can't name one that's already been named." : `${s.opponent.username}'s films stay hidden until the end.`;
+function setPhase(p) {
+  $("dLobby").classList.toggle("hide", p !== "lobby");
+  $("dPlay").classList.toggle("hide", p !== "play");
+  $("dRes").classList.toggle("hide", p !== "done");
+  if (p === "play") { $("dIn").value = ""; $("dFb").textContent = ""; $("dFb").className = "fb"; $("dChips").innerHTML = ""; room.lastLog = 0; music.set("game"); }
+  else music.set("lobby");
+}
+const sNow = () => Date.now() - (room ? room.off : 0);
+const seatCol = p => SEAT_COLS[(p.seat ?? 0) % SEAT_COLS.length];
+
+function renderLobby() {
+  const s = room.st, amHost = s.host === s.me, link = `${location.origin}/#join=${s.code}`;
+  const slots = s.players.map(p => `<li class="lslot ${p.id === s.me ? "me" : ""}">${avHtml(p.avatar)}<b>${esc(p.name)}</b>${p.id === s.host ? `<span class="tag host">Host</span>` : ""}${p.guest ? `<span class="tag">Guest</span>` : ""}${amHost && p.id !== s.me ? `<button class="link kick" data-kick="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button>` : ""}</li>`).join("")
+    + Array.from({ length: Math.max(0, 6 - s.players.length) }, () => `<li class="lslot empty"><span class="av ghost"></span><span>Waiting for a player</span></li>`).join("");
+  const friendsBtns = amHost && me && fr.friends && fr.friends.length
+    ? `<h3>Invite friends</h3><div class="linv">${fr.friends.map(f => s.players.some(p => !p.guest && p.name === f.username) ? "" : `<button class="btn sm" data-inv="${esc(f.username)}">${avHtml(f.avatar)} ${esc(f.username)}</button>`).join("") || `<p class="note">All your friends are here.</p>`}</div>` : "";
+  $("dHead").innerHTML = `<div class="dvs" style="grid-column:1/-1"><span>${VS_MODES[s.mode].name}</span><small>${s.mode === "turns" ? `${dur(s.seconds)} a turn` : dur(s.seconds)}</small></div>`;
+  $("dLobby").innerHTML = `<div class="codecard"><span>Room code</span><b class="roomcode">${s.code}</b><div class="row"><button class="btn sm" data-copy="${s.code}">Copy code</button><button class="btn sm" data-copy="${esc(link)}">Copy invite link</button></div><p class="note">Anyone with this code can join, even without an account.</p></div>
+    <h3>Players <small>${s.players.length} of 6</small></h3><ul class="lslots">${slots}</ul>
+    ${friendsBtns}
+    <p class="vserr" id="lErr"></p>
+    <div class="mact">${amHost ? `<button class="btn" data-lleave>Close room</button><button class="btn primary" data-lstart ${s.players.length < 2 ? "disabled" : ""}>${s.players.length < 2 ? "Waiting for players" : "Start game"}</button>` : `<button class="btn" data-lleave>Leave room</button><span class="vswait"><span class="dots"><i></i><i></i><i></i></span> Waiting for the host to start</span>`}</div>`;
+}
+$("dLobby").addEventListener("click", async e => {
+  const t = e.target, s = room && room.st; if (!s) return;
+  const cp = t.closest("[data-copy]");
+  if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); toast("Copied"); } catch (x) { toast(cp.dataset.copy); } sfx.ticket(); return; }
+  try {
+    if (t.closest("[data-kick]")) { await rr("room_kick", { p_room: s.id, p_player: t.closest("[data-kick]").dataset.kick }); roomSync(); }
+    else if (t.closest("[data-inv]")) { const n = t.closest("[data-inv]").dataset.inv; await rr("room_invite", { p_room: s.id, p_username: n }); toast(`Invite sent to ${n}`); sfx.share(); t.closest("[data-inv]").disabled = true; }
+    else if (t.closest("[data-lstart]")) { await rr("room_start", { p_room: s.id }); sfx.start(); roomSync(); }
+    else if (t.closest("[data-lleave]")) { await rr("room_leave", { p_room: s.id }); sfx.stop(); leaveRoom(); }
+  } catch (x) { $("lErr").textContent = x.message; }
+});
+
+function renderRoomHead() {
+  const s = room.st;
+  $("dHead").innerHTML = `<div class="dplayers">${s.players.map(p => `<div class="dp ${p.out ? "out" : ""} ${s.mode === "turns" && s.turn === p.id ? "turn" : ""}" style="--pc:${seatCol(p)}">${avHtml(p.avatar)}<b>${p.id === s.me ? "You" : esc(p.name)}</b><span>${p.out ? (p.left ? "Left" : "Out") : p.count == null ? "?" : p.count}</span></div>`).join("")}</div>
+    <div class="dvs"><span>${VS_MODES[s.mode].name}</span><small>${s.mode === "turns" ? `${dur(s.seconds)} a turn` : dur(s.seconds)}</small></div>`;
+  $("dNote").textContent = s.mode === "turns" ? "Everyone can see the films named. You can't name one that's already been named." : "Everyone else's films stay hidden until the end.";
 }
 function renderMine() {
-  const s = duel.st;
-  $("dScore").innerHTML = `<b>${s.my_count}</b><span>your films</span>`;
+  const s = room.st;
+  $("dScore").innerHTML = `<b>${(s.mine || []).length}</b><span>your films</span>`;
   $("dChips").innerHTML = (s.mine || []).slice().reverse().map(x => `<span class="chip">${esc(x)}</span>`).join("");
-  (s.mine || []).forEach(x => duel.named.add(fkey(x)));
+  (s.mine || []).forEach(x => room.named.add(fkey(x)));
 }
 function renderLog() {
-  const s = duel.st, log = s.log || [];
-  $("dScore").innerHTML = `<b>${s.my_count}</b><span>you</span><b class="them">${s.their_count}</b><span>${esc(s.opponent.username)}</span>`;
-  if (log.length !== duel.lastLog) {
-    const fresh = log.length > duel.lastLog && duel.lastLog > 0 && !log[log.length - 1].me;
-    duel.lastLog = log.length;
-    $("dChips").innerHTML = log.slice().reverse().map(x => `<span class="chip ${x.me ? "" : "them"}">${esc(x.t)}</span>`).join("");
-    log.forEach(x => duel.named.add(fkey(x.t)));
-    if (fresh) { sfx.correct(); }
+  const s = room.st, log = s.log || [], byId = Object.fromEntries(s.players.map(p => [p.id, p]));
+  const meP = byId[s.me];
+  $("dScore").innerHTML = `<b>${meP ? meP.count : 0}</b><span>your films</span>`;
+  if (log.length !== room.lastLog) {
+    const fresh = log.length > room.lastLog && room.lastLog > 0 && log[log.length - 1].p !== s.me;
+    room.lastLog = log.length;
+    $("dChips").innerHTML = log.slice().reverse().map(x => { const p = byId[x.p] || {}; return `<span class="chip pc" style="--pc:${seatCol(p)}" title="${esc(p.name || "")}">${esc(x.t)}</span>`; }).join("");
+    log.forEach(x => room.named.add(fkey(x.t)));
+    if (fresh) sfx.correct();
   }
 }
-function duelTick() {
-  const d = duel; if (!d || !d.st || d.ended) return;
-  const s = d.st, now = sNow(), start = Date.parse(s.started_at);
+function roomTick() {
+  const d = room; if (!d || !d.st || d.ended || d.phase !== "play") return;
+  const s = d.st, now = sNow(), start = Date.parse(s.started_at), meP = s.players.find(p => p.id === s.me) || {};
   const cd = $("dCount");
   if (now < start) { cd.textContent = Math.ceil((start - now) / 1000); cd.classList.remove("hide"); $("dIn").disabled = true; return; }
   if (!cd.classList.contains("hide")) { cd.classList.add("hide"); sfx.start(); $("dIn").disabled = false; $("dIn").focus(); }
-  let left, total;
-  if (s.mode === "race") { left = Date.parse(s.ends_at) - now; total = s.seconds * 1000; $("dTurn").textContent = ""; }
+  let left; const total = s.seconds * 1000, myTurn = s.mode === "turns" && s.turn === s.me;
+  if (s.mode === "race") { left = Date.parse(s.ends_at) - now; $("dTurn").textContent = ""; $("dIn").disabled = !!meP.out; }
   else {
-    left = Date.parse(s.turn_ends_at) - now; total = s.seconds * 1000;
-    $("dTurn").textContent = s.my_turn ? "Your turn" : `${s.opponent.username}'s turn`;
-    $("dTurn").className = "dturn " + (s.my_turn ? "me" : "them");
-    $("dIn").disabled = !s.my_turn;
-    $("dIn").placeholder = s.my_turn ? "Name a film" : `Waiting for ${s.opponent.username}…`;
+    left = Date.parse(s.turn_ends_at) - now;
+    const tp = s.players.find(p => p.id === s.turn);
+    $("dTurn").textContent = meP.out ? "You're out. Watch the rest play." : myTurn ? "Your turn" : `${tp ? tp.name : "Next player"}'s turn`;
+    $("dTurn").className = "dturn " + (myTurn ? "me" : "them");
+    $("dIn").disabled = !myTurn || meP.out;
+    $("dIn").placeholder = myTurn ? "Name a film" : meP.out ? "You're out" : `Waiting for ${tp ? tp.name : "the next player"}…`;
   }
   $("dTimer").textContent = fmt(left);
   $("dBar").style.width = Math.max(0, left / total * 100) + "%";
   const secs = Math.ceil(left / 1000), warn = s.mode === "turns" ? Math.min(5, Math.ceil(s.seconds / 3)) : (WARN[Math.round(s.seconds / 60)] || Math.min(30, Math.ceil(s.seconds / 6)));
-  const low = S.countdown && left > 0 && secs <= warn && (s.mode === "race" || s.my_turn);
+  const low = S.countdown && left > 0 && secs <= warn && (s.mode === "race" || myTurn);
   $("dTimer").classList.toggle("low", low);
   music.setDuck(low);
   if (low && secs !== d.beat) { d.beat = secs; sfx.pulse(secs, warn); }
-  if (left < -1200 && !d.busy) duelSync();
+  if (left < -1200 && !d.busy) roomSync();
 }
-async function duelSend(v, film) {
-  const d = duel; if (!d || d.ended || d.busy) return;
+async function roomSend(v, film) {
+  const d = room; if (!d || d.ended || d.busy) return;
   d.busy = true;
   let r;
-  try { r = await rpc("duel_guess", { p_id: d.id, p_guess: v, p_film: film || null }); } catch (e) { d.busy = false; return; }
+  try { r = await rr("room_guess", { p_room: d.id, p_guess: v, p_film: film || null }); } catch (e) { d.busy = false; return; }
   d.busy = false;
-  if (duel !== d) return;
+  if (room !== d) return;
   const fb = $("dFb");
   if (r.status === "ok") {
     if ($("dIn").value === v) $("dIn").value = "";
     fb.textContent = `✓ ${r.title}`; fb.className = "fb ok"; sfx.correct();
     d.named.add(fkey(r.title));
-    if (d.st.mode === "race") { d.st.mine = [...(d.st.mine || []), r.title]; d.st.my_count = r.count; renderMine(); }
-    duelSync();
+    if (d.st.mode === "race") { d.st.mine = [...(d.st.mine || []), r.title]; renderMine(); }
+    roomSync();
   } else if (r.status === "dup") { fb.textContent = `You already named ${r.title}`; fb.className = "fb dup"; sfx.dup(); }
-  else if (r.status === "taken") { fb.textContent = r.mine ? `You already named ${r.title}` : `${d.st.opponent.username} already named ${r.title}`; fb.className = "fb no"; sfx.wrong(); }
+  else if (r.status === "taken") { fb.textContent = r.mine ? `You already named ${r.title}` : `${r.by} already named ${r.title}`; fb.className = "fb no"; sfx.wrong(); }
   else if (r.status === "none") { fb.textContent = `"${v.trim()}" isn't on our film list`; fb.className = "fb no"; sfx.wrong(); $("dIn").value = ""; }
-  else if (r.status === "over") duelSync();
+  else if (r.status === "over" || r.status === "out") roomSync();
 }
 let dAutoT = 0;
 $("dIn").addEventListener("input", () => {
   clearTimeout(dAutoT);
-  const d = duel, v = $("dIn").value;
-  if (!d || !d.st || !v.trim() || !FIDX) return;
-  if (d.st.mode === "turns" && !d.st.my_turn) return;
+  const d = room, v = $("dIn").value;
+  if (!d || !d.st || !v.trim() || !FIDX || d.phase !== "play") return;
+  if (d.st.mode === "turns" && d.st.turn !== d.st.me) return;
   const e = FIDX.get(fkey(v)); if (!e) return;
   const [id, wait] = e, title = FTITLE.get(id) || v;
   if (d.named.has(fkey(title))) return; // already named: they may be typing a sequel
-  if (wait) dAutoT = setTimeout(() => { if ($("dIn").value === v) duelSend(v, id); }, 650);
-  else duelSend(v, id);
+  if (wait) dAutoT = setTimeout(() => { if ($("dIn").value === v) roomSend(v, id); }, 650);
+  else roomSend(v, id);
 });
 $("dIn").addEventListener("paste", e => e.preventDefault()); // no copying and pasting answers
-$("dForm").onsubmit = e => { e.preventDefault(); clearTimeout(dAutoT); const v = $("dIn").value; if (v.trim()) duelSend(v, null); };
+$("dForm").onsubmit = e => { e.preventDefault(); clearTimeout(dAutoT); const v = $("dIn").value; if (v.trim()) roomSend(v, null); };
 $("dLeave").onclick = async () => {
-  if (!duel || duel.ended) { leaveDuel(); return; }
-  if (!confirmLeave()) return;
-  try { await rpc("duel_leave", { p_id: duel.id }); } catch (e) {}
-  sfx.stop(); duelSync();
-};
-function confirmLeave() {
+  if (!room || room.ended) { leaveRoom(); return; }
   const b = $("dLeave");
-  if (b.dataset.sure) return true;
-  b.dataset.sure = "1"; b.textContent = "Tap again to leave"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Leave game"; }, 3000);
-  return false;
-}
-function duelEnd() {
-  const d = duel; if (!d || d.ended) return;
+  if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tap again to leave"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Leave game"; }, 3000); return; }
+  try { await rr("room_leave", { p_room: room.id }); } catch (e) {}
+  sfx.stop(); roomSync();
+};
+function roomEnd() {
+  const d = room; if (!d || d.ended) return;
   d.ended = true; clearInterval(d.tick); clearTimeout(d.poll);
-  const s = d.st, them = s.opponent.username;
-  $("dPlay").classList.add("hide");
-  const head = s.result === "win" ? "You win!" : s.result === "loss" ? `${esc(them)} wins` : "It's a draw";
-  const why = s.ended_by === "timeout" ? (s.result === "win" ? `${esc(them)} ran out of time.` : "You ran out of time.")
-    : s.ended_by === "left" ? (s.result === "win" ? `${esc(them)} left the game.` : "You left the game.") : "Time's up.";
-  const list = (arr, cls) => arr && arr.length ? arr.map(x => `<span class="chip ${cls}">${esc(x)}</span>`).join("") : `<span class="note">No films.</span>`;
-  $("dRes").innerHTML = `<div class="res"><p>${why}</p><div class="big">${head}</div><p class="dfinal">You ${s.my_count} · ${esc(them)} ${s.their_count ?? 0}</p><p class="vsrec">Your record against ${esc(them)}: ${recText(s.record, them).replace(/^You /, "you ")}</p></div>
-    <div class="acts"><button class="btn primary" id="dAgain">Rematch</button><button class="btn" id="dHome">Home</button></div>
-    <div class="card"><h3>Your films</h3><div class="chips">${list(s.mine, "")}</div></div>
-    <div class="card"><h3>${esc(them)}'s films</h3><div class="chips">${list(s.theirs, "them")}</div></div>`;
-  $("dRes").classList.remove("hide");
-  if (s.result === "win") { streak = 4; sfx.correct(); setTimeout(() => sfx.correct(), 140); setTimeout(() => sfx.correct(), 280); } else sfx.stop();
-  fire("fid:end", s.my_count);
-  $("dAgain").onclick = () => { vsPick.mode = s.mode; vsPick[s.mode] = s.seconds; const n = them; leaveDuel(); openChallenge(n); };
-  $("dHome").onclick = () => { sfx.home(); leaveDuel(); };
+  local.set("room", null);
+  const s = d.st, ranked = s.players.slice().sort((a, b) => (a.place || 9) - (b.place || 9)), meP = s.players.find(p => p.id === s.me) || {};
+  const winners = ranked.filter(p => p.place === 1);
+  const head = meP.place === 1 ? (winners.length > 1 ? "It's a tie for first!" : "You win!") : winners.length > 1 ? "It's a tie" : `${esc(winners[0] ? winners[0].name : "")} wins`;
+  const medal = n => MED[n] ? `<svg class="rmedal" viewBox="0 0 24 28" style="--m:url(#${MED[n][0]})" aria-label="Place ${n}"><use href="#medal"/><text x="12" y="21.4" text-anchor="middle" font-size="9.5" font-weight="800" font-family="Inter,sans-serif" fill="${["", "#5a3d00", "#353e48", "#4a2408"][n]}">${n}</text></svg>` : `<span class="pl">${n}</span>`;
+  const why = s.mode === "turns" ? "Last one standing wins." : "Time's up.";
+  const recs = s.players.filter(p => p.record).map(p => `<li>${recText(p.record, p.name)}</li>`).join("");
+  $("dHead").innerHTML = `<div class="dvs" style="grid-column:1/-1"><span>${VS_MODES[s.mode].name}</span><small>${s.mode === "turns" ? `${dur(s.seconds)} a turn` : dur(s.seconds)}</small></div>`;
+  $("dRes").innerHTML = `<div class="res"><p>${why}</p><div class="big">${head}</div><p class="dfinal">You came ${ordinal(meP.place || s.players.length)} with ${meP.count ?? 0} film${meP.count === 1 ? "" : "s"}</p></div>
+    <ol class="ranks">${ranked.map(p => `<li class="${p.id === s.me ? "me" : ""}" style="--pc:${seatCol(p)}">${medal(p.place || 9)}${avHtml(p.avatar)}<div class="rk-n"><b>${p.id === s.me ? "You" : esc(p.name)}</b>${p.guest ? `<span class="tag">Guest</span>` : ""}${p.left ? `<span class="tag">Left</span>` : ""}<details><summary>${p.count} film${p.count === 1 ? "" : "s"}</summary><div class="chips">${(p.films || []).map(x => `<span class="chip">${esc(x)}</span>`).join("") || `<span class="note">No films.</span>`}</div></details></div><b class="rk-c">${p.count}</b></li>`).join("")}</ol>
+    ${recs ? `<div class="card"><h3>Your record against friends</h3><ul class="recs">${recs}</ul></div>` : ""}
+    <div class="acts">${s.host === s.me ? `<button class="btn primary" id="dAgain">Play again</button>` : ""}<button class="btn" id="dHome">Home</button></div>`;
+  if (meP.place === 1) { sfx.best(); confetti(); } else sfx.stop();
+  fire("fid:end", meP.count || 0);
+  const again = $("dAgain");
+  if (again) again.onclick = async () => {
+    again.disabled = true;
+    try {
+      const r = await rr("room_create", { p_mode: s.mode, p_seconds: s.seconds, p_name: meP.name, p_avatar: meP.avatar });
+      if (me) for (const p of s.players) if (!p.guest && p.id !== s.me) { try { await rr("room_invite", { p_room: r.id, p_username: p.name }); } catch (x) {} }
+      leaveRoom(true); openRoom(r.id);
+    } catch (x) { toast(x.message); again.disabled = false; }
+  };
+  $("dHome").onclick = () => { sfx.home(); leaveRoom(); };
 }
-function leaveDuel() {
-  if (duel) { clearInterval(duel.tick); clearTimeout(duel.poll); }
-  duel = null; show("home"); loadBoard(); pollDuels();
+function leaveRoom(stay) {
+  if (room) { clearInterval(room.tick); clearTimeout(room.poll); }
+  room = null; local.set("room", null);
+  if (!stay) { show("home"); loadBoard(); pollDuels(); }
 }
+// links like fidelio.uk.com/#join=ABCDE open the join window
+function checkJoinLink() {
+  const m = location.hash.match(/^#join=([A-Za-z0-9]{5})$/);
+  if (!m) return;
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  openFriendsPlay({ tab: "join", code: m[1].toUpperCase() });
+}
+addEventListener("hashchange", checkJoinLink);
+setTimeout(checkJoinLink, 600);
+setTimeout(pollDuels, 1200);
