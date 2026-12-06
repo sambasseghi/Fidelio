@@ -175,3 +175,14 @@ html.fx .lb::after, html.fx .card::after { background: radial-gradient(260px cir
 .xbtn { display: grid; place-items: center; width: 36px; height: 36px; margin: -8px -6px 0 0; padding: 0; border-radius: 50%; border: 1px solid #c9a25a66; background: #1a100a; color: var(--cream); cursor: pointer; transition: border-color .15s, color .15s; }
 .xbtn:hover { border-color: var(--brass); color: var(--bulb); }
 .pfh { padding-right: 36px; }
+
+/* TMDB attribution: small and quiet next to the notice */
+.foot .tmdb { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.foot .tmdb a { min-height: 0; opacity: .6; transition: opacity .15s; }
+.foot .tmdb a:hover { opacity: 1; }
+.foot .tmdb img { display: block; height: 12px; width: auto; }
+
+/* Sign sits a little higher on the page */
+.logo, html.fx .logo { padding-top: 0; }
+.marquee { margin-top: -18px; }
+@media (max-width: 520px) { .marquee { margin-top: 2px; } }
