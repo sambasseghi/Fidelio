@@ -77,7 +77,7 @@ function handlePlayerAction(e, card, reload) {
     return;
   }
   if (e.target.closest("[data-scores]")) {
-    slot.innerHTML = `<div class="confirm row"><span>Delete ${esc(u)}'s best score for</span><select aria-label="Round length"><option value="">every round length</option><option>1</option><option>5</option><option>10</option><option>15</option><option>20</option></select><button class="btn sm danger" data-doscores>Delete</button><button class="btn sm" data-cancel>Cancel</button></div>`;
+    slot.innerHTML = `<div class="confirm row"><span>Delete ${esc(u)}'s best score for</span><select aria-label="Round length"><option value="">every round length</option><option>1</option><option>5</option><option>10</option><option>15</option></select><button class="btn sm danger" data-doscores>Delete</button><button class="btn sm" data-cancel>Cancel</button></div>`;
     return;
   }
   if (e.target.closest("[data-doscores]")) { const v = slot.querySelector("select").value; act("admin_delete_scores", { p_username: u, p_mode: v ? +v : null }, "Scores deleted", reload); return; }

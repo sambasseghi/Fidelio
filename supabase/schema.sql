@@ -351,7 +351,7 @@ language plpgsql volatile security definer set search_path = public
 as $$
 declare u uuid := auth.uid(); g games;
 begin
-  if p_mode not in (1, 5, 10, 15, 20) then raise exception 'Unknown round length.'; end if;
+  if p_mode not in (1, 5, 10, 15) then raise exception 'Unknown round length.'; end if;
   if u is not null and exists (select 1 from profiles where id = u and banned) then
     raise exception 'This account has been suspended.';
   end if;
@@ -523,7 +523,7 @@ begin
              'total', (select total from public.fid_rank(p.id, m, null)),
              'country_rank', (select rank from public.fid_rank(p.id, m, p.country))) order by m)
       into stats
-    from unnest(array[1, 5, 10, 15, 20]) m left join best_scores bs on bs.user_id = p.id and bs.mode = m;
+    from unnest(array[1, 5, 10, 15]) m left join best_scores bs on bs.user_id = p.id and bs.mode = m;
     select count(distinct x) into nfilms from games g, unnest(g.found_ids) x where g.user_id = p.id;
   end if;
   return json_build_object('username', p.username, 'avatar', p.avatar,
