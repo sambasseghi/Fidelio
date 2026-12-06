@@ -184,6 +184,7 @@ async function main() {
       released: d.release_date || null,
       director: (d.credits?.crew || []).filter(c => c.job === "Director").map(c => c.name).slice(0, 2).join(" and ") || null,
       collection: d.belongs_to_collection?.name || null,
+      companies: (d.production_companies || []).map(c => c.name).slice(0, 8),
       alt_titles: (d.alternative_titles?.titles || [])
         .filter(t => ["GB", "US"].includes(t.iso_3166_1))
         .map(t => t.title),
@@ -193,7 +194,7 @@ async function main() {
   const names = buildNames(films);
   console.log(`Saving ${films.length} films and ${names.length} names to Supabase…`);
   const now = new Date().toISOString();
-  await supabase("films", films.map(f => ({ id: f.id, title: f.title, year: f.year, votes: f.votes, poster: f.poster, overview: f.overview, rating: f.rating, cert: f.cert, runtime: f.runtime, budget: f.budget, revenue: f.revenue, lang: f.lang, genres: f.genres, collection: f.collection, released: f.released, director: f.director, updated_at: now })), "resolution=merge-duplicates");
+  await supabase("films", films.map(f => ({ id: f.id, title: f.title, year: f.year, votes: f.votes, poster: f.poster, overview: f.overview, rating: f.rating, cert: f.cert, runtime: f.runtime, budget: f.budget, revenue: f.revenue, lang: f.lang, genres: f.genres, collection: f.collection, companies: f.companies, released: f.released, director: f.director, updated_at: now })), "resolution=merge-duplicates");
   await supabase("film_names", names.map(n => ({ ...n, source: "tmdb" })), "resolution=ignore-duplicates", "film_id,name");
   console.log("Updating the film index the site downloads…");
   const res = await fetch(`${SUPABASE_URL.trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "")}/rest/v1/rpc/refresh_film_index`, {

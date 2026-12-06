@@ -409,3 +409,9 @@ html.calm .flip-in { transition: none !important; }
 .vscat { width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1.5px solid #5a3d22; background: #140c08; color: var(--ink); font: inherit; }
 .fdpop { margin: -4px 0 12px; font-size: 13px; color: var(--mute); }
 .fdpop b { color: var(--bulb); }
+
+.vsmode { grid-template-columns: 38px 1fr; column-gap: 12px; align-items: center; }
+.vsmode b, .vsmode span { grid-column: 2; }
+.vsicon { grid-row: 1 / span 2; width: 34px; height: 34px; color: var(--bulb); }
+.vsicon svg { width: 100%; height: 100%; display: block; }
+.vsmode[aria-pressed="false"] .vsicon { opacity: .7; }

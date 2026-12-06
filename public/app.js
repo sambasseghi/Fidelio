@@ -1351,13 +1351,15 @@ window.addEventListener("hashchange", () => { const k = location.hash.slice(1); 
    Turn by turn: take turns in order. Run out of time on your turn and you're out. Last one in wins.
    The server keeps the clock and the rules. The page checks in every second or so. */
 const VS_MODES = {
-  race: { name: "Head to head", blurb: "Everyone plays at the same time. Nobody sees anyone else's films until the end. Most films wins." },
-  turns: { name: "Turn by turn", blurb: "Take turns naming films. Each turn has a timer. Run out of time and you're out. Last one standing wins. No repeats." },
+  race: { name: "Head to head", icon: `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 9h9v14H5zM18 9h9v14h-9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M5 13h9M18 13h9M7.5 9l2 4M10.5 9l2 4M20.5 9l2 4M23.5 9l2 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M14.5 6.5l1.5 2 1.5-2M14.5 25.5l1.5-2 1.5 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`, blurb: "Everyone plays at the same time. Nobody sees anyone else's films until the end. Most films wins." },
+  turns: { name: "Turn by turn", icon: `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 11a9 9 0 0 1 15.5-2.5M24 21a9 9 0 0 1-15.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M24.5 4.5v4.6h-4.6M7.5 27.5v-4.6h4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 12.5h6l-2.4 3.5 2.4 3.5h-6l2.4-3.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`, blurb: "Take turns naming films. Each turn has a timer. Run out of time and you're out. Last one standing wins. No repeats." },
 };
 // Room categories: only films in the category count.
 const CATS = [
   ["any", "Any film"],
   ["best_picture", "Best Picture Oscar winners"],
+  ["Franchises", [["marvel", "Marvel"], ["dc", "DC"], ["franchise", "Franchise"], ["sequels", "Sequel"]]],
+  ["billion", "Billion dollar box office"],
   ["Decades", [["classic", "Classics (before 1970)"], ["decade:1970", "1970s"], ["decade:1980", "1980s"], ["decade:1990", "1990s"], ["decade:2000", "2000s"], ["decade:2010", "2010s"], ["decade:2020", "2020s"]]],
   ["Genres", ["Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama", "Family", "Fantasy", "History", "Horror", "Music", "Mystery", "Romance", "Science Fiction", "Thriller", "War", "Western"].map(g => ["genre:" + g, g])],
 ];
@@ -1393,7 +1395,7 @@ function renderFriendsPlay() {
   const nameRow = me ? "" : `<label for="vsName">Your name</label><input id="vsName" maxlength="16" placeholder="What should others call you?" value="${esc(vsPick.name)}" autocomplete="nickname">`;
   const host = `
     <h3>Game mode</h3>
-    <div class="vsmodes">${Object.entries(VS_MODES).map(([k, v]) => `<button type="button" class="vsmode" data-mode="${k}" aria-pressed="${k === m}"><b>${v.name}</b><span>${v.blurb}</span></button>`).join("")}</div>
+    <div class="vsmodes">${Object.entries(VS_MODES).map(([k, v]) => `<button type="button" class="vsmode" data-mode="${k}" aria-pressed="${k === m}"><i class="vsicon">${v.icon}</i><b>${v.name}</b><span>${v.blurb}</span></button>`).join("")}</div>
     <h3>${m === "turns" ? "Time for each turn" : "Game length"}</h3>
     <div class="vstimes">${presets[m].map(x => `<button type="button" data-sec="${x}" aria-pressed="${x === s}">${dur(x)}</button>`).join("")}</div>
     <div class="vscustom"><span>Custom</span>${m === "turns"
