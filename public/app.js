@@ -1294,7 +1294,7 @@ function renderFriendsPlay() {
     <div class="mact"><button class="btn" data-close>Cancel</button><button class="btn primary" id="vsJoin">Join room</button></div>`;
   box.innerHTML = `${closeX}<h2>Play with friends</h2>
     <div class="vstabs"><button type="button" data-tab="host" aria-pressed="${vsPick.tab === "host"}">Host a room</button><button type="button" data-tab="join" aria-pressed="${vsPick.tab === "join"}">Join with a code</button></div>
-    <p class="note" style="margin:10px 0 0">${vsPick.tab === "host" ? "Up to 6 players. You'll get a code to share, and anyone can join with it, even without an account." : "Ask the host for their 5 letter room code."}</p>
+    <p class="note" style="margin:10px 0 0">${vsPick.tab === "host" ? "Up to 6 players." : "Ask the host for their 5 letter room code."}</p>
     ${vsPick.tab === "host" ? host : join}`;
   if (vsPick.tab === "join") setTimeout(() => $("vsCode") && $("vsCode").focus(), 30);
 }
