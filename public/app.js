@@ -1090,7 +1090,7 @@ async function openFilm(id, img) {
   box.querySelector(".fdp").innerHTML = `<button class="flip" type="button" aria-pressed="false" aria-label="Flip the poster for a fact about ${esc(f.title)}"><span class="flip-in"><span class="flip-front">${front}</span><span class="flip-back"><span class="fb-k">Did you know?</span><span class="fb-t"></span><span class="fb-n"></span><span class="fb-s">Tap to flip back</span></span></span></button><p class="flip-hint">Tap the poster to flip it</p>`;
   const card = box.querySelector(".flip");
   card._facts = filmFacts(f); card._i = -1;
-  box.querySelector(".fdt").innerHTML = `<h2>${esc(f.title)}</h2>${bits ? `<p class="fdm">${esc(bits)}</p>` : ""}${stars || cert ? `<div class="fdb">${cert}${stars}</div>` : ""}<p class="fdo">${f.overview ? esc(f.overview) : "No summary available yet."}</p><p class="fds">Details from TMDB</p>`;
+  box.querySelector(".fdt").innerHTML = `<h2>${esc(f.title)}</h2>${bits ? `<p class="fdm">${esc(bits)}</p>` : ""}${f.director ? `<p class="fdd">Directed by <b>${esc(f.director)}</b></p>` : ""}${stars || cert ? `<div class="fdb">${cert}${stars}</div>` : ""}<p class="fdo">${f.overview ? esc(f.overview) : "No summary available yet."}</p><p class="fds">Details from TMDB</p>`;
 }
 $("filmOv").addEventListener("click", e => {
   if (e.target === $("filmOv") || e.target.closest("[data-fclose]")) { $("filmOv").classList.add("hide"); return; }

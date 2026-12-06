@@ -397,3 +397,6 @@ html.calm .flip-in { transition: none !important; }
 .streak.lb .flame { width: 13px; height: 13px; }
 
 .pfbest { display: block; font-size: 13px; color: var(--mute); margin: 2px 0 2px; }
+
+.fdd { margin: -6px 0 12px; color: var(--mute); font-size: 14px; }
+.fdd b { color: var(--ink); font-weight: 600; }
