@@ -198,3 +198,14 @@ html.fx .lb::after, html.fx .card::after { background: radial-gradient(260px cir
 .res .fact { max-width: 440px; margin: 18px auto 0; padding: 14px 16px 0; border-top: 1px solid #c9a25a44; text-transform: none; letter-spacing: 0; font-size: 15px; line-height: 1.5; color: var(--ink); }
 .res .fact b { display: block; margin-bottom: 4px; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--bulb); }
 .res .fact:empty { display: none; }
+
+/* Settings */
+.gear { padding: 0; width: 44px; display: grid; place-items: center; }
+#hdr .hrow + .hrow { margin-top: 0; }
+.slider { display: grid !important; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; margin: 14px 0 0 !important; font-weight: 600; }
+.slider input[type=range] { grid-column: 1 / -1; width: 100%; min-height: 0 !important; height: 6px; padding: 0 !important; border: 0 !important; background: transparent !important; accent-color: var(--bulb); }
+.slider b { font-weight: 600; color: var(--mute); font-size: 14px; grid-row: 1; grid-column: 2; }
+.chk.sw small { color: var(--mute); font-weight: 400; }
+#setBox h3 { margin-top: 22px; }
+html.calm *, html.calm *::before, html.calm *::after { animation: none !important; transition: none !important; }
+.chk.sw input { margin-right: 4px !important; }

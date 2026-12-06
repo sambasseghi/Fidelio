@@ -29,7 +29,12 @@ document.querySelectorAll(".ov").forEach(o => o.addEventListener("click", e => {
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeAll(); });
 
 let me = null;                 // my profile when signed in
-let mode = 5, scope = "global", open = false;
+// Player settings, saved in this browser
+const SET_DEFAULTS = { fx: .8, cd: .8, countdown: true, posters: true, facts: true, calm: false, remember: false };
+const S = Object.assign({}, SET_DEFAULTS, local.get("settings", {}));
+const saveSettings = () => local.set("settings", S);
+if (S.calm) document.documentElement.classList.add("calm");
+let mode = S.remember ? (local.get("mode", 5)) : 5, scope = "global", open = false;
 let fr = { friends: [], incoming: [], outgoing: [] };
 
 /* ---------- header and time pills ---------- */
@@ -37,8 +42,9 @@ const renderHdr = () => {
   $("hdr").innerHTML = (me
     ? `<div class="hrow">${me.is_admin ? `<a class="link" href="admin.html" style="display:inline-flex;align-items:center;text-decoration:none">Admin</a>` : ""}<button class="who" id="meBtn" aria-label="Your profile" style="display:flex;align-items:center;gap:8px">${avHtml(me.avatar)}<b>${esc(me.username)}</b></button><button class="link" id="out">Sign out</button></div>`
     : `<div class="hrow"><button class="link" data-si>Sign in</button><button class="btn primary" data-su>Create account</button></div>`)
-    + `<button class="btn" id="frBtn">Friends${me && fr.incoming.length ? `<span class="badge">${fr.incoming.length}</span>` : ""}</button>`;
+    + `<div class="hrow"><button class="btn" id="frBtn">Friends${me && fr.incoming.length ? `<span class="badge">${fr.incoming.length}</span>` : ""}</button><button class="btn gear" id="setBtn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button></div>`;
   $("frBtn").onclick = openFr;
+  $("setBtn").onclick = openSettings;
   if (me) {
     $("meBtn").onclick = () => openProfile(me.username);
     $("out").onclick = async () => { await auth.signOut(); me = null; refreshAll(); toast("You're signed out"); };
@@ -48,7 +54,7 @@ const renderTimes = () => {
   $("times").innerHTML = MODES.map(m => `<button aria-pressed="${m === mode}" data-m="${m}">${m} min</button>`).join("");
   $("playSub").textContent = `${mode} minute round`;
 };
-$("times").onclick = e => { const b = e.target.closest("button"); if (!b) return; mode = +b.dataset.m; renderTimes(); loadBoard(); };
+$("times").onclick = e => { const b = e.target.closest("button"); if (!b) return; mode = +b.dataset.m; if (S.remember) local.set("mode", mode); renderTimes(); loadBoard(); };
 
 /* ---------- leaderboard ---------- */
 const list = $("list");
@@ -149,7 +155,7 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
    Made in the browser with the Web Audio API, so there are no sound files to load.
    Correct answers play a soft bell that climbs a gentle scale as you get answers in a row,
    so it never sounds exactly the same twice. Wrong answers get a quiet, low bump. */
-let AC = null, OUT = null, streak = 0, soundOn = local.get("sound", true);
+let AC = null, OUT = null, FXG = null, CDG = null, streak = 0, soundOn = local.get("sound", true);
 const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
 function audio() {
   if (!soundOn) return null;
@@ -159,12 +165,16 @@ function audio() {
       const lp = AC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200;
       OUT = AC.createGain(); OUT.gain.value = .9;
       OUT.connect(lp); lp.connect(AC.destination);
+      FXG = AC.createGain(); CDG = AC.createGain(); FXG.connect(OUT); CDG.connect(OUT);
+      applyVolume();
     }
     if (AC.state === "suspended") AC.resume();
     return AC;
   } catch (e) { return null; }
 }
-function tone(ctx, { f, f2, type = "sine", at = 0, dur, gain, attack = .004 }) {
+// volume sliders feel more even when squared
+function applyVolume() { if (FXG) { FXG.gain.value = S.fx * S.fx * 1.2; CDG.gain.value = S.cd * S.cd * 1.2; } }
+function tone(ctx, { f, f2, type = "sine", at = 0, dur, gain, attack = .004, bus }) {
   const t0 = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type;
   o.frequency.setValueAtTime(f, t0);
@@ -172,7 +182,7 @@ function tone(ctx, { f, f2, type = "sine", at = 0, dur, gain, attack = .004 }) {
   g.gain.setValueAtTime(.0001, t0);
   g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
   g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
-  o.connect(g); g.connect(OUT);
+  o.connect(g); g.connect(bus || FXG || OUT);
   o.start(t0); o.stop(t0 + dur + .03);
 }
 const sfx = {
@@ -219,10 +229,10 @@ const sfx = {
   pulse(left, total) {
     const ctx = audio(); if (!ctx) return;
     const k = 1 - Math.max(0, Math.min(1, (left - 1) / Math.max(1, total - 1)));
-    const lift = Math.pow(2, k * 3 / 12), beat = at => {
-      tone(ctx, { f: 92 * lift, f2: 58 * lift, at, dur: .2, gain: .2 + k * .12, attack: .006 });
-      tone(ctx, { f: 78 * lift, f2: 50 * lift, at: at + .17, dur: .18, gain: .12 + k * .08, attack: .006 });
-      tone(ctx, { f: 1760 * lift, at, dur: .04, gain: .018 + k * .02, attack: .002 });
+    const lift = Math.pow(2, k * 3 / 12), bus = CDG, beat = at => {
+      tone(ctx, { f: 92 * lift, f2: 58 * lift, at, dur: .2, gain: .2 + k * .12, attack: .006, bus });
+      tone(ctx, { f: 78 * lift, f2: 50 * lift, at: at + .17, dur: .18, gain: .12 + k * .08, attack: .006, bus });
+      tone(ctx, { f: 1760 * lift, at, dur: .04, gain: .018 + k * .02, attack: .002, bus });
     };
     beat(0);
     if (left <= 5) beat(.5);
@@ -295,7 +305,7 @@ function step() {
   if (!game) return;
   const left = game.end - Date.now(), warn = WARN[game.mode] || 10, secs = Math.ceil(left / 1000);
   $("timer").textContent = fmt(left);
-  const low = left > 0 && secs <= warn;
+  const low = S.countdown && left > 0 && secs <= warn;
   $("timer").classList.toggle("low", low);
   if (low && secs !== game.beat) { game.beat = secs; sfx.pulse(secs, warn); }
   $("bar").style.width = Math.max(0, left / game.dur * 100) + "%";
@@ -308,6 +318,7 @@ function hidePoster() { posterTurn++; const el = $("gPoster"); if (el) el.classL
 async function showPoster(title, id) {
   const turn = ++posterTurn, el = $("gPoster");
   if (!el) return;
+  if (!S.posters) { el.classList.remove("on", "slot"); return; }
   el.classList.remove("on");
   if (id == null && FIDX) { const e = FIDX.get(fkey(title)); if (e) id = e[0]; }
   if (id == null) return;
@@ -432,7 +443,8 @@ async function finish(timeUp) {
 }
 function showFact() {
   const all = window.FID_FACTS || [], el = $("endFact");
-  if (!el || !all.length) return;
+  if (!el) return;
+  if (!S.facts || !all.length) { el.innerHTML = ""; return; }
   let seen = local.get("facts", []);
   if (!Array.isArray(seen)) seen = [];
   let pool = all.map((_, i) => i).filter(i => !seen.includes(i));
@@ -441,6 +453,54 @@ function showFact() {
   local.set("facts", [...seen, i].slice(-Math.floor(all.length * .8)));
   el.innerHTML = `<b>Did you know?</b> ${esc(all[i])}`;
 }
+/* ---------- settings ---------- */
+function openSettings() {
+  closeAll();
+  const sw = (id, on, label, note) => `<label class="chk sw"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span>${label}${note ? `<br><small>${note}</small>` : ""}</span></label>`;
+  const sl = (id, v, label) => `<label class="slider" for="${id}"><span>${label}</span><input type="range" id="${id}" min="0" max="100" step="5" value="${Math.round(v * 100)}"><b id="${id}V">${Math.round(v * 100)}%</b></label>`;
+  $("setBox").innerHTML = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+    <h2>Settings</h2>
+    <h3>Sound</h3>
+    ${sw("sSound", soundOn, "Sound on")}
+    ${sl("sFx", S.fx, "Sound effects")}
+    ${sl("sCd", S.cd, "Countdown heartbeat")}
+    <h3>Game</h3>
+    ${sw("sCount", S.countdown, "Countdown warning", "The timer turns red and the heartbeat plays when time is running low")}
+    ${sw("sPost", S.posters, "Show film posters", "The poster of each correct answer appears under the box")}
+    ${sw("sFacts", S.facts, "Film fact after each game")}
+    ${sw("sRem", S.remember, "Remember my round length", "Otherwise every visit starts on 5 minutes")}
+    <h3>Display</h3>
+    ${sw("sCalm", S.calm, "Reduce animations", "Turns off the flicker, chasing bulbs and moving effects. The page will refresh.")}
+    <div class="mact"><button class="btn" id="sReset">Reset to default</button><button class="btn primary" data-close>Done</button></div>`;
+  $("setOv").classList.remove("hide");
+}
+$("setOv").addEventListener("click", e => { if (e.target === $("setOv") || e.target.closest("[data-close]")) closeAll(); });
+$("setOv").addEventListener("input", e => {
+  const t = e.target;
+  if (t.id === "sFx" || t.id === "sCd") {
+    S[t.id === "sFx" ? "fx" : "cd"] = t.value / 100; $(t.id + "V").textContent = t.value + "%"; applyVolume(); saveSettings();
+  }
+});
+$("setOv").addEventListener("change", e => {
+  const t = e.target;
+  // a quick preview when a slider is let go
+  if (t.id === "sFx") { if (soundOn) { streak = 2; sfx.correct(); } return; }
+  if (t.id === "sCd") { if (soundOn) sfx.pulse(3, 10); return; }
+  if (t.id === "sSound") { soundOn = t.checked; local.set("sound", soundOn); renderSound(); if (soundOn) sfx.correct(); streak = 0; return; }
+  const map = { sCount: "countdown", sPost: "posters", sFacts: "facts", sRem: "remember", sCalm: "calm" };
+  if (!map[t.id]) return;
+  S[map[t.id]] = t.checked; saveSettings();
+  if (t.id === "sRem") local.set("mode", t.checked ? mode : null);
+  if (t.id === "sCalm") { toast("Refreshing"); setTimeout(() => location.reload(), 500); }
+});
+$("setOv").addEventListener("click", e => {
+  if (!e.target.closest("#sReset")) return;
+  const calmBefore = S.calm;
+  Object.assign(S, SET_DEFAULTS); saveSettings(); local.set("mode", null);
+  soundOn = true; local.set("sound", true); renderSound(); applyVolume();
+  if (calmBefore) { location.reload(); return; }
+  openSettings(); toast("Settings reset");
+});
 function renderCta() {
   const c = $("endCta"), r = pending && pending.result;
   if (!r) return;

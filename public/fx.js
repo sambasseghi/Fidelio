@@ -6,7 +6,9 @@
   const gsap = window.gsap;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const fine = matchMedia("(pointer: fine)").matches;
-  if (!gsap || reduce) return;
+  let calm = false;
+  try { calm = !!(JSON.parse(localStorage.getItem("fid_settings") || "{}").calm); } catch (e) {}
+  if (!gsap || reduce || calm) return;
   document.documentElement.classList.add("fx");
   if (window.SplitText) gsap.registerPlugin(window.SplitText);
   const $ = id => document.getElementById(id);
