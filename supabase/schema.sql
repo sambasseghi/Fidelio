@@ -816,18 +816,26 @@ begin
   update reports set status = p_status, resolved_at = case when p_status = 'open' then null else now() end where id = p_id;
 end $$;
 
-create or replace function public.admin_find_players(p_query text) returns json
+drop function if exists public.admin_find_players(text);
+create or replace function public.admin_find_players(p_query text default '', p_filter text default null, p_offset int default 0) returns json
 language plpgsql stable security definer set search_path = public
 as $$
 begin
   perform public.fid_require_admin();
-  return (select coalesce(json_agg(x), '[]'::json) from (
-    select p.username, u.email, p.country, p.banned, p.is_admin, p.created_at,
-           (select json_object_agg(mode, score) from best_scores where user_id = p.id) as best,
-           (select count(*) from reports where reported = p.id) as reports
-    from profiles p join auth.users u on u.id = p.id
-    where p.username ilike '%' || p_query || '%' or u.email ilike '%' || p_query || '%'
-    order by lower(p.username) limit 50) x);
+  return json_build_object(
+    'total', (select count(*) from profiles p join auth.users u on u.id = p.id
+              where (coalesce(p_query, '') = '' or p.username ilike '%' || p_query || '%' or u.email ilike '%' || p_query || '%')
+                and (p_filter is null or (p_filter = 'new' and p.created_at > now() - interval '7 days') or (p_filter = 'banned' and p.banned))),
+    'players', (select coalesce(json_agg(x), '[]'::json) from (
+      select p.username, u.email, p.country, p.banned, p.is_admin, p.created_at,
+             (select json_object_agg(mode, score) from best_scores where user_id = p.id) as best,
+             (select count(*) from reports where reported = p.id) as reports,
+             (select count(*) from games where user_id = p.id) as games
+      from profiles p join auth.users u on u.id = p.id
+      where (coalesce(p_query, '') = '' or p.username ilike '%' || p_query || '%' or u.email ilike '%' || p_query || '%')
+        and (p_filter is null or (p_filter = 'new' and p.created_at > now() - interval '7 days') or (p_filter = 'banned' and p.banned))
+      order by case when p_filter = 'new' or coalesce(p_query, '') = '' then p.created_at end desc nulls last, lower(p.username)
+      offset greatest(p_offset, 0) limit 100) x));
 end $$;
 
 create or replace function public.admin_set_ban(p_username text, p_banned boolean) returns void
@@ -995,7 +1003,7 @@ grant execute on function
   public.admin_stats(),
   public.admin_reports(text),
   public.admin_set_report(bigint, text),
-  public.admin_find_players(text),
+  public.admin_find_players(text, text, int),
   public.admin_set_ban(text, boolean),
   public.admin_rename(text, text),
   public.admin_delete_scores(text, int),

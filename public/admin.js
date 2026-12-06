@@ -25,7 +25,7 @@ $("login").onsubmit = async e => {
 $("out").onclick = async () => { await auth.signOut(); boot(); };
 
 /* tabs */
-const loaders = { overview: loadStats, reports: loadReports };
+const loaders = { overview: loadStats, reports: loadReports, players: () => { if (!$("players").innerHTML) loadPlayers(); } };
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-pressed", x === b));
   document.querySelectorAll("section").forEach(s => s.classList.toggle("hide", s.id !== "t-" + b.dataset.t));
@@ -33,11 +33,21 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
 });
 
 /* overview */
+function openTab(name) { const b = document.querySelector(`.tabs button[data-t="${name}"]`); if (b) b.click(); }
+$("stats").addEventListener("click", e => {
+  const c = e.target.closest("[data-go]"); if (!c) return;
+  const [tab, filter] = c.dataset.go.split(":");
+  if (tab === "players") { lastQ = ""; $("pq").value = ""; pFilter = filter === "all" ? null : filter; pOffset = 0; renderFilters(); openTab("players"); loadPlayers(); }
+  else openTab(tab);
+});
 async function loadStats() {
   try {
     const s = await rpc("admin_stats");
-    const items = [["players", "Players"], ["new_players_7d", "New players this week"], ["games_today", "Games today"], ["games_7d", "Games this week"], ["open_reports", "Open reports"], ["banned", "Suspended accounts"], ["films", "Films"], ["film_names", "Film names and aliases"]];
-    $("stats").innerHTML = items.map(([k, l]) => `<div class="stat"><b>${Number(s[k]).toLocaleString()}</b><span>${l}</span></div>`).join("");
+    // the cards with somewhere to go can be clicked
+    const items = [["players", "Players", "players:all"], ["new_players_7d", "New players this week", "players:new"], ["games_today", "Games today"], ["games_7d", "Games this week"], ["open_reports", "Open reports", "reports"], ["banned", "Suspended accounts", "players:banned"], ["films", "Films", "films"], ["film_names", "Film names and aliases", "films"]];
+    $("stats").innerHTML = items.map(([k, l, go]) => go
+      ? `<button type="button" class="stat link-stat" data-go="${go}"><b>${Number(s[k]).toLocaleString()}</b><span>${l}</span><i>View →</i></button>`
+      : `<div class="stat"><b>${Number(s[k]).toLocaleString()}</b><span>${l}</span></div>`).join("");
   } catch (e) { $("stats").innerHTML = `<p class="mute">${esc(e.message)}</p>`; }
 }
 
@@ -83,21 +93,36 @@ function handlePlayerAction(e, card, reload) {
   if (e.target.closest("[data-doscores]")) { const v = slot.querySelector("select").value; act("admin_delete_scores", { p_username: u, p_mode: v ? +v : null }, "Scores deleted", reload); return; }
   if (e.target.closest("[data-cancel]")) slot.innerHTML = "";
 }
-let lastQ = "";
-$("pform").onsubmit = e => { e.preventDefault(); lastQ = $("pq").value.trim(); loadPlayers(); };
-async function loadPlayers() {
+let lastQ = "", pFilter = null, pOffset = 0;
+$("pform").onsubmit = e => { e.preventDefault(); lastQ = $("pq").value.trim(); pOffset = 0; loadPlayers(); };
+function renderFilters() {
+  $("pfilters").innerHTML = [[null, "All players"], ["new", "New this week"], ["banned", "Suspended"]]
+    .map(([k, l]) => `<button type="button" class="btn sm" data-pf="${k || ""}" aria-pressed="${pFilter === k}">${l}</button>`).join("");
+}
+$("pfilters").addEventListener("click", e => { const b = e.target.closest("[data-pf]"); if (!b) return; pFilter = b.dataset.pf || null; pOffset = 0; renderFilters(); loadPlayers(); });
+async function loadPlayers(more) {
   const el = $("players");
-  if (!lastQ) { el.innerHTML = ""; return; }
+  if (!more) pOffset = 0;
   try {
-    const list = await rpc("admin_find_players", { p_query: lastQ });
-    el.innerHTML = list.length ? list.map(p => `<div class="card" data-user="${esc(p.username)}">
+    const r = await rpc("admin_find_players", { p_query: lastQ, p_filter: pFilter, p_offset: pOffset });
+    const list = r.players;
+    const label = pFilter === "new" ? "new this week" : pFilter === "banned" ? "suspended" : "";
+    const head = `<p class="mute" style="margin:4px 0 10px">${Number(r.total).toLocaleString()} player${r.total == 1 ? "" : "s"}${label ? " " + label : ""}${lastQ ? ` matching "${esc(lastQ)}"` : ""}</p>`;
+    const html = list.map(p => `<div class="card" data-user="${esc(p.username)}">
       <div class="row" style="justify-content:space-between"><b>${esc(p.username)} ${p.is_admin ? `<span class="pill ok">Admin</span>` : ""} ${p.banned ? `<span class="pill red">Suspended</span>` : ""}</b><span class="mute">Joined ${date(p.created_at)}</span></div>
-      <p class="mute" style="margin:4px 0 10px;font-size:13px">${esc(p.email)} · ${esc(p.country)} · ${p.reports} report${p.reports == 1 ? "" : "s"} · Best: ${p.best ? Object.entries(p.best).map(([m, s]) => `${s} in ${m} min`).join(", ") : "none yet"}</p>
-      <div class="row">${p.is_admin ? "" : playerActions(p.username, p.banned)}</div><div class="slot"></div></div>`).join("")
-      : `<p class="mute">No players match.</p>`;
+      <p class="mute" style="margin:4px 0 10px;font-size:13px">${esc(p.email)} · ${esc(p.country)} · ${p.games} game${p.games == 1 ? "" : "s"} · ${p.reports} report${p.reports == 1 ? "" : "s"} · Best: ${p.best ? Object.entries(p.best).map(([m, s]) => `${s} in ${m} min`).join(", ") : "none yet"}</p>
+      <div class="row">${p.is_admin ? "" : playerActions(p.username, p.banned)}</div><div class="slot"></div></div>`).join("");
+    const moreBtn = pOffset + list.length < r.total ? `<button class="btn" id="pmore" style="width:100%">Show more</button>` : "";
+    if (more) { $("pmore")?.remove(); el.insertAdjacentHTML("beforeend", html + moreBtn); }
+    else el.innerHTML = list.length ? head + html + moreBtn : head + `<p class="mute">No players here yet.</p>`;
+    pOffset += list.length;
   } catch (e) { el.innerHTML = `<p class="mute">${esc(e.message)}</p>`; }
 }
-$("players").addEventListener("click", e => { const c = e.target.closest("[data-user]"); if (c) handlePlayerAction(e, c, loadPlayers); });
+$("players").addEventListener("click", e => {
+  if (e.target.id === "pmore") { loadPlayers(true); return; }
+  const c = e.target.closest("[data-user]"); if (c) handlePlayerAction(e, c, loadPlayers);
+});
+renderFilters();
 
 /* films */
 $("tform").onsubmit = async e => {
