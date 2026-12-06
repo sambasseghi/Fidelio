@@ -287,25 +287,16 @@ const sfx = {
     tone(ctx, { f: 130.81, f2: 128, at: .82, dur: 1.2, gain: .12, attack: .01 });
     [2093, 2637, 3136, 2637, 3520].forEach((f, i) => tone(ctx, { f, at: .9 + i * .09, dur: .25, gain: .02 }));
   },
-  // The neon sign flickering: a mains hum that cuts in and out, with a few small electric crackles.
+  // The neon sign flickering: no hum, just the dry little ticks and pops of a tube cutting out.
+  // The steady buzz drops out for a moment while the light is off.
   neon(big) {
     if (!AC || AC.state !== "running" || !soundOn) return;
-    const ctx = AC, t0 = ctx.currentTime, len = big ? 1.1 : .35;
-    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
-    o.type = "sawtooth"; o.frequency.value = 100; o2.type = "square"; o2.frequency.value = 200.6;
-    lp.type = "lowpass"; lp.frequency.value = 900; lp.Q.value = 2;
-    g.gain.setValueAtTime(.0001, t0);
-    // the hum stutters with the light
-    const steps = big ? 9 : 4;
-    for (let i = 0; i < steps; i++) {
-      const at = t0 + (i / steps) * len, on = i % 2 === 0;
-      g.gain.setTargetAtTime(on ? .028 + Math.random() * .02 : .002, at, .008);
+    const len = big ? .9 : .25, n = big ? 7 : 2 + (Math.random() * 2 | 0);
+    for (let i = 0; i < n; i++) {
+      const at = Math.random() * len;
+      noise(AC, { at, dur: .006 + Math.random() * .01, gain: .006 + Math.random() * .006, freq: 2500 + Math.random() * 3500, q: 2, type: "bandpass" });
     }
-    g.gain.setTargetAtTime(.0001, t0 + len, .05);
-    o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(FXG);
-    o.start(t0); o2.start(t0); o.stop(t0 + len + .3); o2.stop(t0 + len + .3);
-    const sparks = big ? 6 : 2 + (Math.random() * 2 | 0);
-    for (let i = 0; i < sparks; i++) noise(ctx, { at: Math.random() * len, dur: .012 + Math.random() * .025, gain: .05 + Math.random() * .05, freq: 3000 + Math.random() * 4000, q: 1.5, type: "bandpass" });
+    neonHum.blink(len);
   },
   // Running out of time: a heartbeat each second with a soft tick on top.
   // It gets a little louder and higher as time runs down, and doubles up in the last five seconds.
@@ -387,7 +378,7 @@ function loadIndex() {
 let game = null, tick = 0, queue = Promise.resolve(), played = 0, pending = null;
 const show = v => {
   ["home", "game", "end", "legal", "duel"].forEach(x => $(x).classList.toggle("hide", x !== v));
-  music.set(v === "game" || v === "duel" ? "game" : "lobby"); music.setDuck(false);
+  music.set(v === "game" || v === "duel" ? "game" : "lobby"); music.setDuck(false); neonHum.sync();
   $("foot").classList.toggle("hide", v === "game" || v === "duel");
   $("hdr").classList.toggle("hide", v === "game" || v === "duel");
   fire("fid:view", v);
@@ -609,6 +600,40 @@ function showFact() {
   local.set("facts", [...seen, i].slice(-Math.floor(all.length * .8)));
   el.innerHTML = `<b>Did you know?</b> ${esc(all[i])}`;
 }
+/* The steady electric buzz of the neon sign. Very quiet, only on the homepage. */
+const neonHum = (() => {
+  let g = null, nodes = [];
+  function on() {
+    if (g || !AC || AC.state !== "running" || !soundOn) return;
+    g = AC.createGain(); g.gain.value = 0; g.connect(FXG);
+    const lp = AC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 600; lp.connect(g);
+    [[100, "sawtooth", .5], [200, "sine", .35], [300, "sine", .12]].forEach(([f, type, v]) => {
+      const o = AC.createOscillator(), og = AC.createGain(); o.type = type; o.frequency.value = f; og.gain.value = v;
+      o.connect(og); og.connect(lp); o.start(); nodes.push(o);
+    });
+    // a slow, slight wobble so it sounds alive rather than like a test tone
+    const lfo = AC.createOscillator(), lg = AC.createGain(); lfo.frequency.value = .23; lg.gain.value = .0015;
+    lfo.connect(lg); lg.connect(g.gain); lfo.start(); nodes.push(lfo);
+    g.gain.setTargetAtTime(.004, AC.currentTime, .8);
+  }
+  function off() {
+    if (!g) return;
+    const old = g, olds = nodes; g = null; nodes = [];
+    old.gain.setTargetAtTime(0, AC.currentTime, .2);
+    setTimeout(() => { olds.forEach(o => { try { o.stop(); } catch (e) {} }); old.disconnect(); }, 1200);
+  }
+  return {
+    sync() { (!$("home").classList.contains("hide") && soundOn && !document.hidden) ? on() : off(); },
+    // the buzz cuts in and out with the light
+    blink(len) {
+      if (!g) return;
+      const t0 = AC.currentTime, steps = Math.max(2, Math.round(len / .06));
+      for (let i = 0; i < steps; i++) g.gain.setTargetAtTime(i % 2 ? .004 : .0003, t0 + i * (len / steps), .006);
+      g.gain.setTargetAtTime(.004, t0 + len, .03);
+    },
+  };
+})();
+
 /* ---------- music ----------
    Two pieces made up live in the browser, so they never loop the same way twice.
    Lobby: slow, warm cinema foyer jazz. Chords wander, a soft vibraphone plays a few notes now and then.
@@ -702,14 +727,14 @@ const music = (() => {
   return {
     duck: false,
     // music can only start after the player has clicked or tapped something
-    start() { if (!soundOn) return; audio(); started = true; applyVolume(); this.sync(); },
+    start() { if (!soundOn) return; audio(); started = true; applyVolume(); this.sync(); setTimeout(() => neonHum.sync(), 50); },
     set(name) { want = name; if (started) play(name); },
     sync() { if (started) play(want); },
     setDuck(on) { if (this.duck === on) return; this.duck = on; applyVolume(); },
   };
 })();
 ["pointerdown", "keydown"].forEach(ev => addEventListener(ev, () => music.start(), { once: true, capture: true }));
-document.addEventListener("visibilitychange", () => music.sync());
+document.addEventListener("visibilitychange", () => { music.sync(); neonHum.sync(); });
 document.addEventListener("fid:flicker", e => { if (!$("home").classList.contains("hide")) sfx.neon(e.detail && e.detail.big); });
 
 /* ---------- settings ---------- */
@@ -747,7 +772,7 @@ $("setOv").addEventListener("change", e => {
   if (t.id === "sFx") { if (soundOn) { streak = 2; sfx.correct(); } return; }
   if (t.id === "sCd") { if (soundOn) sfx.pulse(3, 10); return; }
   if (t.id === "sMus") { music.start(); return; }
-  if (t.id === "sSound") { soundOn = t.checked; local.set("sound", soundOn); renderSound(); music.sync(); if (soundOn) sfx.correct(); streak = 0; return; }
+  if (t.id === "sSound") { soundOn = t.checked; local.set("sound", soundOn); renderSound(); music.sync(); neonHum.sync(); if (soundOn) sfx.correct(); streak = 0; return; }
   const map = { sCount: "countdown", sPost: "posters", sFacts: "facts", sRem: "remember", sCalm: "calm" };
   if (!map[t.id]) return;
   S[map[t.id]] = t.checked; saveSettings();
