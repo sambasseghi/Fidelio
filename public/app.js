@@ -254,12 +254,26 @@ const fkey = t => String(t || "").toLowerCase().replace(/[ßæøœłđþð]/g, c
   .replace(/&/g, " and ").replace(/[^a-z0-9 ]/g, " ").replace(/\b(part|pt)\b/g, " ").replace(/\biii\b/g, "3").replace(/\bii\b/g, "2")
   .replace(/\biv\b/g, "4").replace(/\btwo\b/g, "2").replace(/\bthree\b/g, "3").replace(/\s+/g, " ").trim().replace(/^(the|a|an) /, "").replace(/ /g, "");
 let FIDX = null, FTITLE = null, indexLoading = null;
+// The film list is a few megabytes, so it's kept in IndexedDB, which has plenty of room.
+const idb = (() => {
+  let dbp = null;
+  const open = () => dbp ||= new Promise((res, rej) => {
+    const r = indexedDB.open("fidelio", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const run = (mode, fn) => open().then(db => new Promise((res, rej) => {
+    const tx = db.transaction("kv", mode), q = fn(tx.objectStore("kv"));
+    tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error);
+  }));
+  return { get: k => run("readonly", s => s.get(k)).catch(() => null), set: (k, v) => run("readwrite", s => s.put(v, k)).catch(() => {}) };
+})();
 function loadIndex() {
   if (!configured) return Promise.resolve();
   return indexLoading ||= (async () => {
     const use = c => { FTITLE = new Map(c.films); FIDX = new Map(c.keys.map(([k, id, w]) => [k, [id, w]])); };
-    let c = null;
-    try { c = JSON.parse(localStorage.getItem("fid_films") || "null"); } catch (e) {}
+    let c = await idb.get("films");
+    try { localStorage.removeItem("fid_films"); } catch (e) {}
     // use the saved copy straight away so answers are instant from the first keypress
     if (c && c.keys) use(c);
     try {
@@ -267,7 +281,7 @@ function loadIndex() {
       if (!c || c.v !== v) {
         c = await rpc("film_index");
         use(c);
-        try { localStorage.setItem("fid_films", JSON.stringify(c)); } catch (e) { try { localStorage.removeItem("fid_films"); } catch (x) {} }
+        idb.set("films", c);
       }
     } catch (e) { if (!FIDX) indexLoading = null; }
   })();
