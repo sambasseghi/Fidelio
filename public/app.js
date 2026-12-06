@@ -145,6 +145,64 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   loadBoard();
 });
 
+/* ---------- sounds ----------
+   Made in the browser with the Web Audio API, so there are no sound files to load.
+   Correct answers play a soft bell that climbs a gentle scale as you get answers in a row,
+   so it never sounds exactly the same twice. Wrong answers get a quiet, low bump. */
+let AC = null, OUT = null, streak = 0, soundOn = local.get("sound", true);
+const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
+function audio() {
+  if (!soundOn) return null;
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      const lp = AC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200;
+      OUT = AC.createGain(); OUT.gain.value = .9;
+      OUT.connect(lp); lp.connect(AC.destination);
+    }
+    if (AC.state === "suspended") AC.resume();
+    return AC;
+  } catch (e) { return null; }
+}
+function tone(ctx, { f, f2, type = "sine", at = 0, dur, gain, attack = .004 }) {
+  const t0 = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f, t0);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur * .5);
+  g.gain.setValueAtTime(.0001, t0);
+  g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
+  g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+  o.connect(g); g.connect(OUT);
+  o.start(t0); o.stop(t0 + dur + .03);
+}
+const sfx = {
+  correct() {
+    const ctx = audio(); if (!ctx) return;
+    const n = SCALE[Math.min(streak, SCALE.length - 1)] * Math.pow(2, (Math.random() * 10 - 5) / 1200);
+    streak++;
+    tone(ctx, { f: n * .97, f2: n, dur: .26, gain: .14 });
+    tone(ctx, { f: n * 2, dur: .12, gain: .035 });
+    tone(ctx, { f: n * 1.5, at: .045, dur: .22, gain: .05 });
+  },
+  wrong() {
+    streak = 0;
+    const ctx = audio(); if (!ctx) return;
+    tone(ctx, { f: 196, f2: 140, type: "triangle", dur: .17, gain: .09, attack: .006 });
+    tone(ctx, { f: 147, f2: 110, type: "triangle", at: .07, dur: .17, gain: .06, attack: .006 });
+  },
+  dup() {
+    const ctx = audio(); if (!ctx) return;
+    tone(ctx, { f: 392, dur: .08, gain: .045 });
+  },
+};
+const renderSound = () => {
+  const b = $("sndBtn");
+  b.setAttribute("aria-pressed", soundOn);
+  b.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>${soundOn ? '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>' : '<path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'}</svg>${soundOn ? "Sound on" : "Sound off"}`;
+};
+$("sndBtn").onclick = () => { soundOn = !soundOn; local.set("sound", soundOn); renderSound(); if (soundOn) sfx.correct(); streak = 0; };
+renderSound();
+
 /* ---------- instant film index ----------
    The browser keeps a copy of every film name so answers are recognised the moment
    they're typed. The server still checks and records each one in the background. */
@@ -181,6 +239,7 @@ const show = v => {
 const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 async function start() {
   if (!configured) { toast("The game isn't connected to its database yet."); return; }
+  streak = 0; audio();
   const btns = [$("playBtn"), $("again")];
   btns.forEach(b => b.disabled = true);
   try {
@@ -208,10 +267,11 @@ function showResult(v, r, g) {
   if (r.status === "ok") {
     fb.textContent = v.trim().toLowerCase() === r.title.toLowerCase() ? `✓ ${r.title}` : `✓ Counted as ${r.title}`;
     fb.className = "fb ok";
+    sfx.correct();
     const c = document.createElement("span"); c.className = "chip"; c.textContent = r.title; $("chips").prepend(c);
     setTimeout(() => fire("fid:correct"), 0);
-  } else if (r.status === "dup") { fb.textContent = `Already got ${r.title}`; fb.className = "fb dup"; }
-  else if (r.status === "none") { fb.textContent = `"${v.trim()}" isn't on our film list`; fb.className = "fb no"; }
+  } else if (r.status === "dup") { fb.textContent = `Already got ${r.title}`; fb.className = "fb dup"; sfx.dup(); }
+  else if (r.status === "none") { fb.textContent = `"${v.trim()}" isn't on our film list`; fb.className = "fb no"; sfx.wrong(); }
   else if (r.status === "over") { finish(true); }
   if (typeof r.count === "number" && r.count >= g.count) { g.count = r.count; $("cnt").textContent = r.count; }
 }
