@@ -128,7 +128,7 @@ const row = p => {
   const m = MED[p.rank];
   const rk = m ? `<svg viewBox="0 0 24 28" style="--m:url(#${m[0]})" aria-label="Rank ${p.rank}"><use href="#medal"/><text x="12" y="21.4" text-anchor="middle" font-size="9.5" font-weight="800" font-family="Inter,sans-serif" fill="${["", "#5a3d00", "#353e48", "#4a2408"][p.rank]}">${p.rank}</text></svg>` : Number(p.rank).toLocaleString();
   const f = p.is_friend && !p.is_me;
-  return `<div class="row ${m ? "r" + p.rank : ""} ${f ? "fr" : ""}" data-rank="${p.rank}" data-name="${esc(p.username)}"><span class="rk">${rk}</span>${avHtml(p.avatar)}<span class="nm"><span class="${m ? "shine" : ""}" style="${m ? `--m:var(${m[1]})` : ""}">${esc(p.username)}${p.is_me ? " (you)" : ""}</span>${f ? `<span class="tag">Friend</span>` : ""}${p.streak > 0 ? `<span class="streak lb ${streakIcon(p.streak).m ? "has-ms" : ""}" title="${p.streak} day streak">${streakIcon(p.streak).html}${p.streak}</span>` : ""}<small>${p.country ? esc(p.country) : p.is_me ? "Country hidden" : "&nbsp;"}</small></span><span class="sc">${p.score}</span></div>`;
+  return `<div class="row ${m ? "r" + p.rank : ""} ${f ? "fr" : ""}" data-rank="${p.rank}" data-name="${esc(p.username)}"><span class="rk">${rk}</span>${avHtml(p.avatar)}<span class="nm"><span class="${m ? "shine" : ""}" style="${m ? `--m:var(${m[1]})` : ""}">${esc(p.username)}${p.is_me ? " (you)" : ""}</span>${f ? `<span class="tag">Friend</span>` : ""}<small>${p.country ? esc(p.country) : p.is_me ? "Country hidden" : "&nbsp;"}</small></span><span class="sc">${p.score}</span></div>`;
 };
 const renderMe = () => {
   const el = $("me");
