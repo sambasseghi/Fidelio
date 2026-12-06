@@ -471,3 +471,4 @@ html.calm .flip-in { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .ireveal, .iw, .iverdict, .itally em { animation: none; } }
 .ipost { font-size: 0; color: transparent; background: #140c08; min-height: 20px; }
 .dvs span { white-space: nowrap; }
+.codein.otp { letter-spacing: .35em; font-size: 22px; text-align: center; }

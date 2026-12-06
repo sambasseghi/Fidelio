@@ -1199,7 +1199,8 @@ $("avs").onclick = e => { const b = e.target.closest("button"); if (b) { pickAv 
 const MCOPY = {
   up: ["Create your account", "Get your scores on the leaderboard.", "Create account", "Already have an account?", "Sign in"],
   in: ["Sign in", "Welcome back.", "Sign in", "New to Fidelio?", "Create account"],
-  forgot: ["Reset your password", "We'll email you a link to choose a new one.", "Send reset link", "Remembered it?", "Sign in"],
+  forgot: ["Forgot your password?", "We'll email you a one time code so you can sign in.", "Send code", "Remembered it?", "Sign in"],
+  code: ["Enter your code", "", "Sign in", "Didn't get it?", "Send a new code"],
   reset: ["Choose a new password", "Make it at least 8 characters.", "Save password", "", ""],
   check: ["Check your email", "", "OK", "", ""],
 };
@@ -1211,6 +1212,7 @@ function openM(m, info) {
   $("mSwapTxt").textContent = c[3]; $("mSwap").textContent = c[4];
   $("mSwapRow").classList.toggle("hide", !c[4]);
   $("emailRow").classList.toggle("hide", !["up", "in", "forgot"].includes(m));
+  $("codeRow").classList.toggle("hide", m !== "code"); $("uCode").value = "";
   $("passRow").classList.toggle("hide", !["up", "in", "reset"].includes(m));
   $("forgotRow").classList.toggle("hide", m !== "in");
   $("stayRow").classList.toggle("hide", !["in", "up"].includes(m));
@@ -1226,7 +1228,7 @@ function openM(m, info) {
   if (m === "up") { $("uName").value = ""; $("uAge").checked = false; $("uTerms").checked = false; pickAv = Math.random() * 6 | 0; renderAvs(); $("uCountry").value = guessCountry(); }
   if (lastEmail && !$("uEmail").value) $("uEmail").value = lastEmail;
   closeAll(); $("ov").classList.remove("hide");
-  (m === "reset" ? $("uPass") : m === "check" ? $("mGo") : $("uEmail")).focus();
+  (m === "reset" ? $("uPass") : m === "check" ? $("mGo") : m === "code" ? $("uCode") : $("uEmail")).focus();
 }
 document.addEventListener("click", e => {
   if (e.target.closest("[data-su]")) openM("up");
@@ -1235,7 +1237,11 @@ document.addEventListener("click", e => {
     auth.resendConfirmation(lastEmail).then(() => toast("We've sent the link again"), err => toast(err.message));
   }
 });
-$("mSwap").onclick = () => openM(mMode === "up" ? "in" : mMode === "in" ? "up" : "in");
+$("mSwap").onclick = () => {
+  if (mMode === "code") { auth.resetPassword(lastEmail).then(() => { sfx.share(); toast("We've sent a new code"); }, err => { $("suErr").textContent = err.message; }); return; }
+  openM(mMode === "up" ? "in" : mMode === "in" ? "up" : "in");
+};
+$("uCode").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, ""); });
 $("forgotBtn").onclick = () => openM("forgot");
 $("suCancel").onclick = closeAll;
 $("suForm").onsubmit = async e => {
@@ -1256,7 +1262,15 @@ $("suForm").onsubmit = async e => {
       closeAll(); await afterSignIn(); toast(`Welcome back, ${me ? me.username : ""}`);
     } else if (mMode === "forgot") {
       await auth.resetPassword(em);
-      openM("check", `If there's an account for <b>${esc(em)}</b>, we've sent a link to reset your password.`);
+      openM("code", `If there's an account for <b>${esc(em)}</b>, we've emailed it a one time code. It works once and runs out after an hour.`);
+    } else if (mMode === "code") {
+      const code = $("uCode").value.trim();
+      if (!/^\d{6,10}$/.test(code)) throw new Error("Enter the code from the email.");
+      auth.setRemember(true);
+      try { await auth.verifyRecovery(lastEmail, code); }
+      catch (x) { throw new Error(/expired|invalid/i.test(x.message) ? "That code is wrong or has run out. Check it or send a new one." : x.message); }
+      await afterSignIn();
+      openM("reset", `You're signed in${me ? ` as <b>${esc(me.username)}</b>` : ""}. Choose a new password now, or press Cancel to keep your old one.`);
     } else if (mMode === "reset") {
       await auth.updatePassword(pw);
       closeAll(); toast("Your password has been changed");
@@ -1352,7 +1366,7 @@ window.addEventListener("hashchange", () => { const k = location.hash.slice(1); 
    The server keeps the clock and the rules. The page checks in every second or so. */
 const VS_MODES = {
   race: { name: "Head to head", icon: `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 9h9v14H5zM18 9h9v14h-9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M5 13h9M18 13h9M7.5 9l2 4M10.5 9l2 4M20.5 9l2 4M23.5 9l2 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M14.5 6.5l1.5 2 1.5-2M14.5 25.5l1.5-2 1.5 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`, blurb: "Everyone plays at the same time. Nobody sees anyone else's films until the end. Most films wins." },
-  imposter: { name: "Imposter", icon: `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 12c3-2 7-3 12-3s9 1 12 3c0 6-2.5 10-6 10-2.4 0-3.4-2-6-2s-3.6 2-6 2c-3.5 0-6-4-6-10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 14.5c1-.9 2.2-1.3 3.6-1.1M23 14.5c-1-.9-2.2-1.3-3.6-1.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14 26.5c.6.4 1.3.6 2 .6s1.4-.2 2-.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="25.5" cy="6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M24.6 5.2c.2-.6.6-.9 1-.9.6 0 1 .4 1 .9 0 .7-.9.8-.9 1.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>`, blurb: "One player is secretly the imposter and doesn't know the film. Take turns saying one word about it, then vote on who's faking. Needs 3 or more players." },
+  imposter: { name: "Imposter", icon: `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 12c3-2 7-3 12-3s9 1 12 3c0 6-2.5 10-6 10-2.4 0-3.4-2-6-2s-3.6 2-6 2c-3.5 0-6-4-6-10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 14.5c1-.9 2.2-1.3 3.6-1.1M23 14.5c-1-.9-2.2-1.3-3.6-1.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14 26.5c.6.4 1.3.6 2 .6s1.4-.2 2-.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="25.5" cy="6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M24.6 5.2c.2-.6.6-.9 1-.9.6 0 1 .4 1 .9 0 .7-.9.8-.9 1.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>`, blurb: "Up to 3 players are secretly imposters who don't know the film. Take turns saying one word about it, then vote on who's faking. Needs 3 or more players." },
   turns: { name: "Turn by turn", icon: `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 11a9 9 0 0 1 15.5-2.5M24 21a9 9 0 0 1-15.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M24.5 4.5v4.6h-4.6M7.5 27.5v-4.6h4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 12.5h6l-2.4 3.5 2.4 3.5h-6l2.4-3.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`, blurb: "Take turns naming films. Each turn has a timer. Run out of time and you're out. Last one standing wins. No repeats." },
 };
 // Room categories: only films in the category count.
@@ -1367,8 +1381,8 @@ const CATS = [
 const catName = c => { for (const [k, v] of CATS) { if (Array.isArray(v)) { const f = v.find(x => x[0] === c); if (f) return f[1]; } else if (k === c) return v; } return "Any film"; };
 const SEAT_COLS = ["#ffd98a", "#ff8a6a", "#8fd3ff", "#b6f08a", "#e3a6ff", "#ffb35c"];
 const dur = s => s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} sec` : ""}` : `${s} sec`;
-const minP = s => s.mode === "imposter" ? 3 : 2;
-const modeSub = s => (s.mode === "race" ? dur(s.seconds) : `${dur(s.seconds)} a turn`) + (s.mode === "imposter" ? ` · ${s.rounds} word${s.rounds > 1 ? "s" : ""} each` : "") + (s.category !== "any" ? ` · ${esc(catName(s.category))}` : "");
+const minP = s => s.mode === "imposter" ? [3, 3, 4, 6][s.imposters || 1] : 2;
+const modeSub = s => (s.mode === "race" ? dur(s.seconds) : `${dur(s.seconds)} a turn`) + (s.mode === "imposter" ? ` · ${s.rounds} word${s.rounds > 1 ? "s" : ""} each · ${s.imposters || 1} imposter${s.imposters > 1 ? "s" : ""}` : "") + (s.category !== "any" ? ` · ${esc(catName(s.category))}` : "");
 const vsLabel = (mode, s) => mode === "race" ? `Head to head · ${dur(s)}` : `${VS_MODES[mode].name} · ${dur(s)} a turn`;
 const recText = (r, name) => r ? (r.wins + r.losses + r.draws ? `You ${r.wins} · ${esc(name)} ${r.losses}${r.draws ? ` · ${r.draws} draw${r.draws > 1 ? "s" : ""}` : ""}` : `You haven't played ${esc(name)} yet.`) : "";
 async function showRecord(name, el) {
@@ -1385,7 +1399,7 @@ const rr = (fn, args = {}) => rpc(fn, { ...args, p_token: TOKEN });
 const closeX = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>`;
 
 // The friends window: host a room or join one with a code.
-const vsPick = { tab: "host", mode: "race", race: 300, turns: 20, imposter: 30, rounds: 2, cat: "any", invite: null, code: "", name: local.get("guest_name", "") };
+const vsPick = { tab: "host", mode: "race", race: 300, turns: 20, imposter: 30, rounds: 2, imposters: 1, cat: "any", invite: null, code: "", name: local.get("guest_name", "") };
 function openFriendsPlay(opts = {}) {
   closeAll();
   Object.assign(vsPick, opts);
@@ -1407,6 +1421,9 @@ function renderFriendsPlay() {
     ${m === "imposter" ? `<h3>Rounds of words</h3>
     <div class="vstimes vsrounds">${[1, 2, 3, 4, 5].map(x => `<button type="button" data-rounds="${x}" aria-pressed="${x === vsPick.rounds}">${x}</button>`).join("")}</div>
     <p class="note" style="margin:6px 0 0">Everyone says ${vsPick.rounds === 1 ? "one word" : `${vsPick.rounds} words`} before the vote.</p>` : ""}
+    ${m === "imposter" ? `<h3>Imposters</h3>
+    <div class="vstimes vsrounds">${[1, 2, 3].map(x => `<button type="button" data-imps="${x}" aria-pressed="${x === vsPick.imposters}">${x}</button>`).join("")}</div>
+    <p class="note" style="margin:6px 0 0">${["", "Needs 3 or more players.", "Needs 4 or more players.", "Needs 6 players."][vsPick.imposters]}</p>` : ""}
     <h3>${m === "imposter" ? "Films from" : "Category"}</h3>
     <select id="vsCat" class="vscat" aria-label="Category">${CATS.map(([k, v]) => Array.isArray(v)
       ? `<optgroup label="${k}">${v.map(([a, b]) => `<option value="${a}" ${a === vsPick.cat ? "selected" : ""}>${b}</option>`).join("")}</optgroup>`
@@ -1423,7 +1440,7 @@ function renderFriendsPlay() {
     <div class="mact"><button class="btn" data-close>Cancel</button><button class="btn primary" id="vsJoin">Join room</button></div>`;
   box.innerHTML = `${closeX}<h2>Play with friends</h2>
     <div class="vstabs"><button type="button" data-tab="host" aria-pressed="${vsPick.tab === "host"}">Host a room</button><button type="button" data-tab="join" aria-pressed="${vsPick.tab === "join"}">Join with a code</button></div>
-    <p class="note" style="margin:10px 0 0">${vsPick.tab === "host" ? (vsPick.mode === "imposter" ? "3 to 6 players." : "Up to 6 players.") : "Ask the host for their 5 letter room code."}</p>
+    <p class="note" style="margin:10px 0 0">${vsPick.tab === "host" ? (vsPick.mode === "imposter" ? `${[3, 3, 4, 6][vsPick.imposters]} to 6 players.` : "Up to 6 players.") : "Ask the host for their 5 letter room code."}</p>
     ${vsPick.tab === "host" ? host : join}`;
   if (vsPick.tab === "join") setTimeout(() => $("vsCode") && $("vsCode").focus(), 30);
 }
@@ -1432,6 +1449,7 @@ $("vsOv").addEventListener("click", async e => {
   if (t === $("vsOv") || t.closest("[data-close]")) { closeAll(); return; }
   const tb = t.closest("[data-tab]"); if (tb) { sfx.flap(); vsPick.tab = tb.dataset.tab; renderFriendsPlay(); return; }
   const md = t.closest("[data-mode]"); if (md) { sfx.ticket(); vsPick.mode = md.dataset.mode; renderFriendsPlay(); return; }
+  const ic = t.closest("[data-imps]"); if (ic) { sfx.ticket(); vsPick.imposters = +ic.dataset.imps; renderFriendsPlay(); return; }
   const rd = t.closest("[data-rounds]"); if (rd) { sfx.ticket(); vsPick.rounds = +rd.dataset.rounds; renderFriendsPlay(); return; }
   const sc = t.closest("[data-sec]"); if (sc) { sfx.ticket(); vsPick[vsPick.mode] = +sc.dataset.sec; renderFriendsPlay(); return; }
   if (t.id === "vsCreate" || t.id === "vsJoin") {
@@ -1442,7 +1460,7 @@ $("vsOv").addEventListener("click", async e => {
     try {
       let r;
       if (t.id === "vsCreate") {
-        r = await rr("room_create", { p_mode: vsPick.mode, p_seconds: vsPick[vsPick.mode], p_name: name, p_avatar: Math.random() * 6 | 0, p_category: vsPick.cat, p_rounds: vsPick.rounds });
+        r = await rr("room_create", { p_mode: vsPick.mode, p_seconds: vsPick[vsPick.mode], p_name: name, p_avatar: Math.random() * 6 | 0, p_category: vsPick.cat, p_rounds: vsPick.rounds, p_imposters: vsPick.imposters });
         if (vsPick.invite) { try { await rr("room_invite", { p_room: r.id, p_username: vsPick.invite }); } catch (x) { toast(x.message); } }
       } else {
         const code = $("vsCode").value.trim().toUpperCase();
@@ -1558,6 +1576,7 @@ function renderLobby() {
     ? `<h3>Invite friends</h3><div class="linv">${fr.friends.map(f => s.players.some(p => !p.guest && p.name === f.username) ? "" : `<button class="btn sm" data-inv="${esc(f.username)}">${avHtml(f.avatar)} ${esc(f.username)}</button>`).join("") || `<p class="note">All your friends are here.</p>`}</div>` : "";
   $("dHead").innerHTML = `<div class="dvs" style="grid-column:1/-1"><span>${VS_MODES[s.mode].name}</span><small>${modeSub(s)}</small></div>`;
   $("dLobby").innerHTML = `<div class="codecard"><span>Room code</span><b class="roomcode">${s.code}</b><div class="row"><button class="btn sm" data-copy="${s.code}">Copy code</button><button class="btn sm" data-copy="${esc(link)}">Copy invite link</button></div><p class="note">Anyone with this code can join, even without an account.</p></div>
+    ${s.mode === "imposter" && amHost ? `<h3>Imposters</h3><div class="vstimes vsrounds">${[1, 2, 3].map(x => `<button type="button" data-limps="${x}" aria-pressed="${x === s.imposters}">${x}</button>`).join("")}</div><p class="note" style="margin:6px 0 0">${["", "Needs 3 or more players.", "Needs 4 or more players.", "Needs 6 players."][s.imposters]}</p>` : ""}
     <h3>Players <small>${s.players.length} of 6</small></h3><ul class="lslots">${slots}</ul>
     ${friendsBtns}
     <p class="vserr" id="lErr"></p>
@@ -1568,7 +1587,8 @@ $("dLobby").addEventListener("click", async e => {
   const cp = t.closest("[data-copy]");
   if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); toast("Copied"); } catch (x) { toast(cp.dataset.copy); } sfx.ticket(); return; }
   try {
-    if (t.closest("[data-kick]")) { await rr("room_kick", { p_room: s.id, p_player: t.closest("[data-kick]").dataset.kick }); roomSync(); }
+    if (t.closest("[data-limps]")) { sfx.ticket(); await rr("room_set_imposters", { p_room: s.id, p_count: +t.closest("[data-limps]").dataset.limps }); roomSync(); }
+    else if (t.closest("[data-kick]")) { await rr("room_kick", { p_room: s.id, p_player: t.closest("[data-kick]").dataset.kick }); roomSync(); }
     else if (t.closest("[data-inv]")) { const n = t.closest("[data-inv]").dataset.inv; await rr("room_invite", { p_room: s.id, p_username: n }); toast(`Invite sent to ${n}`); sfx.share(); t.closest("[data-inv]").disabled = true; }
     else if (t.closest("[data-lstart]")) { await rr("room_start", { p_room: s.id }); sfx.start(); roomSync(); }
     else if (t.closest("[data-lleave]")) { await rr("room_leave", { p_room: s.id }); sfx.stop(); leaveRoom(); }
@@ -1670,6 +1690,13 @@ $("dLeave").onclick = async () => {
 
 // ---- Imposter mode ----
 const MASK = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 12c3-2 7-3 12-3s9 1 12 3c0 6-2.5 10-6 10-2.4 0-3.4-2-6-2s-3.6 2-6 2c-3.5 0-6-4-6-10z" fill="currentColor" opacity=".18" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 14.5c1-.9 2.2-1.3 3.6-1.1M23 14.5c-1-.9-2.2-1.3-3.6-1.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+const impList = (s, ids) => { const n = ids.map(id => impName(s, id)); return n.length > 1 ? n.slice(0, -1).join(", ") + " and " + n[n.length - 1] : n[0] || ""; };
+const impGain = (im, p) => {
+  const r = im.result || {}, caught = r.caught || [], g = (r.guesses || {})[p.id];
+  if (p.out || r.left) return 0;
+  if ((im.imposters || []).includes(p.id)) return !caught.includes(p.id) || (g && g.correct) ? 3 : 0;
+  return r.other_pts || 0;
+};
 const impName = (s, id) => { const p = s.players.find(x => x.id === id); return p ? (p.id === s.me ? "You" : p.name) : "Someone"; };
 const impPoster = (f, big) => f && f.poster ? `<img class="ipost${big ? " big" : ""}" src="https://image.tmdb.org/t/p/${big ? "w342" : "w92"}${esc(f.poster)}" alt="Poster for ${esc(f.title)}">` : "";
 function renderImpHead() {
@@ -1677,7 +1704,7 @@ function renderImpHead() {
   const alive = s.players.filter(p => !p.out);
   $("dHead").innerHTML = `<div class="dplayers">${s.players.map(p => {
     const voted = im.phase === "vote" && im.voted.includes(p.id);
-    const isImp = im.imposter === p.id;
+    const isImp = (im.imposters || []).includes(p.id);
     return `<div class="dp ${p.out ? "out" : ""} ${im.phase === "words" && s.turn === p.id ? "turn" : ""} ${isImp ? "imp" : ""}" style="--pc:${seatCol(p)}">${avHtml(p.avatar)}<b>${p.id === s.me ? "You" : esc(p.name)}</b><span>${p.left ? "Left" : `${p.points} pt${p.points === 1 ? "" : "s"}`}</span>${voted ? `<i class="dpv" title="Voted">✓</i>` : ""}${isImp ? `<i class="dpimp" title="Imposter">${MASK}</i>` : ""}</div>`;
   }).join("")}</div>
     <div class="dvs"><span>Imposter · Round ${im.round}</span><small>${modeSub(s)}${alive.length < s.players.length ? "" : ""}</small></div>`;
@@ -1694,7 +1721,7 @@ function impWords(s) {
 function impRole(s) {
   const im = s.imp;
   return im.am_imposter
-    ? `<div class="irole imp"><i class="imask">${MASK}</i><div><b>You're the imposter</b><span>Hint: ${esc(im.hint || "")}</span></div></div>`
+    ? `<div class="irole imp"><i class="imask">${MASK}</i><div><b>You're ${im.count > 1 ? "an" : "the"} imposter</b><span>Hint: ${esc(im.hint || "")}</span></div></div>`
     : `<div class="irole">${impPoster(im.film)}<div><b>${esc(im.film.title)}</b><span>${im.film.year || ""} · don't say it, describe it</span></div></div>`;
 }
 function renderImp() {
@@ -1706,7 +1733,7 @@ function renderImp() {
     if (d.impPhase !== null) {
       if (im.phase === "reveal" || im.phase === "vote") sfx.flap();
       else if (im.phase === "guess") sfx.ticket();
-      else if (im.phase === "tally" && im.result) { (im.result.caught === !im.am_imposter || (im.am_imposter && im.result.correct)) ? sfx.correct() : sfx.wrong(); }
+      else if (im.phase === "tally" && im.result) { const meP = s.players.find(p => p.id === s.me) || {}; impGain(im, meP) > 0 ? sfx.correct() : sfx.wrong(); }
     }
     d.impPhase = im.phase;
   }
@@ -1717,8 +1744,8 @@ function renderImp() {
   let h = "";
   if (im.phase === "reveal") {
     h = im.am_imposter
-      ? `<div class="ireveal imp"><i class="imask big">${MASK}</i><h2>You're the imposter</h2><p>Everyone else knows the film. You don't. Blend in.</p><div class="ihint"><small>Your hint</small><b>${esc(im.hint || "")}</b></div></div>`
-      : `<div class="ireveal"><p class="note">You're not the imposter. The film is</p>${impPoster(im.film, true)}<h2>${esc(im.film.title)}</h2><p>${im.film.year || ""}</p><p class="note">Say words that prove you know it, without giving it away to the imposter.</p></div>`;
+      ? `<div class="ireveal imp"><i class="imask big">${MASK}</i><h2>You're ${im.count > 1 ? "an" : "the"} imposter</h2><p>Everyone else knows the film. You don't. Blend in.${im.count > 1 ? ` There are ${im.count} imposters, and you don't know who the others are.` : ""}</p><div class="ihint"><small>Your hint</small><b>${esc(im.hint || "")}</b></div></div>`
+      : `<div class="ireveal"><p class="note">You're not ${im.count > 1 ? `one of the ${im.count} imposters` : "the imposter"}. The film is</p>${impPoster(im.film, true)}<h2>${esc(im.film.title)}</h2><p>${im.film.year || ""}</p><p class="note">Say words that prove you know it, without giving it away to the imposter.</p></div>`;
     h += `<p class="istart">Words start in <b id="iTimer">0</b></p>`;
   } else if (im.phase === "words") {
     const myTurn = s.turn === s.me && !meP.out;
@@ -1726,29 +1753,48 @@ function renderImp() {
   } else if (im.phase === "vote") {
     const others = s.players.filter(p => !p.out && p.id !== s.me);
     const alive = s.players.filter(p => !p.out).length;
-    h = impRole(s) + timer + `<h3 class="ih">Who's the imposter?</h3>
+    h = impRole(s) + timer + `<h3 class="ih">${im.count > 1 ? `Who are the ${im.count} imposters?` : "Who's the imposter?"}</h3>
       <div class="ivote">${others.map(p => `<button type="button" class="ivbtn" data-vote="${p.id}" aria-pressed="${im.my_vote === p.id}" style="--pc:${seatCol(p)}" ${meP.out ? "disabled" : ""}>${avHtml(p.avatar)}<b>${esc(p.name)}</b></button>`).join("")}</div>
-      <p class="note" style="text-align:center">${im.voted.length} of ${alive} voted${im.my_vote ? ". You can change your vote until everyone's in." : ""}</p><div class="fb" id="iFb" aria-live="polite"></div>` + impWords(s);
+      <p class="note" style="text-align:center">${im.count > 1 ? `You get one vote. The top ${im.count} are accused. ` : ""}${im.voted.length} of ${alive} voted${im.my_vote ? ". You can change your vote until everyone's in." : ""}</p><div class="fb" id="iFb" aria-live="polite"></div>` + impWords(s);
   } else if (im.phase === "guess") {
-    const caught = esc(impName(s, im.imposter));
-    h = `<div class="iverdict"><i class="imask">${MASK}</i><h2>${im.am_imposter ? "You were caught!" : `${caught} was the imposter!`}</h2>${impVotes(s)}</div>` + timer +
-      (im.am_imposter
+    const r = im.result || {}, caught = r.caught || [], g = r.guesses || {};
+    const meCaught = caught.includes(s.me), myTurn = meCaught && !g[s.me];
+    const waitingOn = caught.filter(id => !g[id]);
+    const head = meCaught ? (caught.length > 1 ? `You and ${impList(s, caught.filter(id => id !== s.me))} were caught!` : "You were caught!")
+      : `${esc(impList(s, caught))} ${caught.length > 1 ? "were imposters" : "was " + (im.count > 1 ? "an imposter" : "the imposter")}!`;
+    h = `<div class="iverdict"><i class="imask">${MASK}</i><h2>${head}</h2>${impVotes(s)}</div>` + timer +
+      (myTurn
         ? `<p class="ih2">Guess the film to steal the round. Get it right for 3 points.</p><form class="guess" id="iGForm"><input id="iGuess" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Which film was it?" aria-label="Film title"><button class="btn primary">Guess</button></form><div class="fb" id="iFb" aria-live="polite"></div>`
-        : `<div class="irole">${impPoster(im.film)}<div><b>${esc(im.film.title)}</b><span><span class="dots"><i></i><i></i><i></i></span> ${caught} is guessing the film</span></div></div>`) + impWords(s);
+        : im.film
+          ? `<div class="irole">${impPoster(im.film)}<div><b>${esc(im.film.title)}</b><span><span class="dots"><i></i><i></i><i></i></span> ${esc(impList(s, waitingOn))} ${waitingOn.length > 1 ? "are" : "is"} guessing the film</span></div></div>`
+          : `<p class="ih2">Guess sent. Waiting for ${esc(impList(s, waitingOn))}.</p>`) + impWords(s);
   } else if (im.phase === "tally") {
-    const r = im.result || {}, who = esc(impName(s, im.imposter)), you = im.imposter === s.me;
+    const r = im.result || {}, ims = im.imposters || [], caught = r.caught || [], g = r.guesses || {};
+    const escaped = ims.filter(id => !caught.includes(id)), right = caught.filter(id => g[id] && g[id].correct), wrong = caught.filter(id => !(g[id] && g[id].correct));
+    const one = ims.length === 1, you = ims.includes(s.me);
     let head, sub = "";
-    if (r.left) { head = "The imposter left"; sub = "No points this round."; }
-    else if (!r.caught) { head = you ? "You got away with it!" : `${who} got away with it!`; sub = "The imposter gets 3 points."; }
-    else if (r.correct) { head = you ? "Caught, but you guessed it!" : `${who} was caught, but guessed the film!`; sub = "The imposter gets 3 points. Everyone else gets 1."; }
-    else { head = you ? "Caught!" : `${who} was caught!`; sub = `${r.guess ? `${you ? "You" : "They"} guessed ${esc(r.guess)}. ` : "No guess in time. "}Everyone else gets 2 points.`; }
+    if (r.left) { head = one ? "The imposter left" : "The imposters left"; sub = "No points this round."; }
+    else if (!caught.length) { head = one ? (you ? "You got away with it!" : `${esc(impName(s, ims[0]))} got away with it!`) : `${esc(impList(s, ims))} all got away with it!`; sub = one ? "The imposter gets 3 points." : "Each imposter gets 3 points."; }
+    else if (one) {
+      const who = esc(impName(s, ims[0])), gg = g[ims[0]];
+      if (right.length) { head = you ? "Caught, but you guessed it!" : `${who} was caught, but guessed the film!`; sub = "The imposter gets 3 points. Everyone else gets 1."; }
+      else { head = you ? "Caught!" : `${who} was caught!`; sub = `${gg ? `${you ? "You" : "They"} guessed ${esc(gg.guess)}. ` : "No guess in time. "}Everyone else gets 2 points.`; }
+    } else {
+      head = escaped.length ? `${esc(impList(s, caught))} ${caught.length > 1 ? "were" : "was"} caught` : "All the imposters were caught!";
+      const bits = [];
+      if (escaped.length) bits.push(`${esc(impList(s, escaped))} got away with it for 3 points.`);
+      if (right.length) bits.push(`${esc(impList(s, right))} guessed the film for 3 points.`);
+      if (wrong.length) bits.push(`${esc(impList(s, wrong))} ${wrong.length > 1 ? "didn't" : "didn't"} guess it.`);
+      bits.push(`Everyone else gets ${r.other_pts || 0} point${r.other_pts === 1 ? "" : "s"}.`);
+      sub = bits.join(" ");
+    }
     const ranked = s.players.slice().sort((a, b) => b.points - a.points);
-    const gain = p => p.out ? 0 : p.id === im.imposter ? (r.imp_pts || 0) : (r.other_pts || 0);
+    const gain = p => impGain(im, p);
     h = `<div class="iverdict"><i class="imask">${MASK}</i><h2>${head}</h2><p>${sub}</p></div>
       <div class="irole">${impPoster(im.film)}<div><b>${esc(im.film.title)}</b><span>The hint was: ${esc(im.hint || "")}</span></div></div>
       ${r.votes ? impVotes(s) : ""}
       <h3 class="ih">Scores after round ${im.round}</h3>
-      <ol class="itally">${ranked.map(p => `<li class="${p.id === s.me ? "me" : ""}" style="--pc:${seatCol(p)}">${avHtml(p.avatar)}<b>${p.id === s.me ? "You" : esc(p.name)}${p.id === im.imposter ? ` <i class="imask sm" title="Imposter">${MASK}</i>` : ""}${p.left ? ` <span class="tag">Left</span>` : ""}</b>${gain(p) ? `<em>+${gain(p)}</em>` : ""}<span>${p.points}</span></li>`).join("")}</ol>
+      <ol class="itally">${ranked.map(p => `<li class="${p.id === s.me ? "me" : ""}" style="--pc:${seatCol(p)}">${avHtml(p.avatar)}<b>${p.id === s.me ? "You" : esc(p.name)}${(im.imposters || []).includes(p.id) ? ` <i class="imask sm" title="Imposter">${MASK}</i>` : ""}${p.left ? ` <span class="tag">Left</span>` : ""}</b>${gain(p) ? `<em>+${gain(p)}</em>` : ""}<span>${p.points}</span></li>`).join("")}</ol>
       <div class="acts">${amHost ? `<button class="btn" data-iend>End game</button><button class="btn primary" data-inext>Next round</button>` : `<span class="vswait"><span class="dots"><i></i><i></i><i></i></span> Waiting for the host to start the next round</span>`}</div>`;
   }
   h += `<div class="gfoot"><span class="note" style="margin:0">${im.phase === "words" ? "One word each turn. No words from the title." : ""}</span><button class="btn" id="iLeave">Leave game</button></div>`;
@@ -1841,7 +1887,7 @@ function roomEnd() {
   if (again) again.onclick = async () => {
     again.disabled = true;
     try {
-      const r = await rr("room_create", { p_mode: s.mode, p_seconds: s.seconds, p_name: meP.name, p_avatar: meP.avatar, p_category: s.category, p_rounds: s.rounds || 2 });
+      const r = await rr("room_create", { p_mode: s.mode, p_seconds: s.seconds, p_name: meP.name, p_avatar: meP.avatar, p_category: s.category, p_rounds: s.rounds || 2, p_imposters: s.imposters || 1 });
       if (me) for (const p of s.players) if (!p.guest && p.id !== s.me) { try { await rr("room_invite", { p_room: r.id, p_username: p.name }); } catch (x) {} }
       leaveRoom(true); openRoom(r.id);
     } catch (x) { toast(x.message); again.disabled = false; }

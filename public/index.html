@@ -329,6 +329,8 @@ html.fx .play:hover::after{transform:translateX(120%)}
     <div id="mInfo" class="draft hide" aria-live="polite"></div>
     <div id="emailRow"><label for="uEmail">Email</label>
     <input id="uEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
+    <div id="codeRow" class="hide"><label for="uCode">Code from the email</label>
+    <input id="uCode" class="codein otp" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456"></div>
     <div id="passRow"><label for="uPass" id="passLbl">Password</label>
     <div class="pwbox"><input id="uPass" type="password" autocomplete="new-password" placeholder="At least 8 characters"><button type="button" class="pweye" id="pwEye" aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eo" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><svg class="ec" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
     <div class="pwrow2"><label class="chk" id="stayRow"><input type="checkbox" id="uStay" checked> Stay signed in</label><p id="forgotRow" style="margin:0"><button type="button" class="link" id="forgotBtn" style="min-height:32px">Forgot your password?</button></p></div></div>

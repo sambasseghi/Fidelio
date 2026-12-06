@@ -134,6 +134,10 @@ export const auth = {
   forget() { save(null); },
   resetPassword: email => req(`/auth/v1/recover?redirect_to=${encodeURIComponent(here())}`, { method: "POST", auth: false, body: { email } }),
   resendConfirmation: email => req(`/auth/v1/resend?redirect_to=${encodeURIComponent(here())}`, { method: "POST", auth: false, body: { type: "signup", email } }),
+  // The 6 digit code from the reset email signs you straight in.
+  async verifyRecovery(email, code) {
+    save(toSession(await req("/auth/v1/verify", { method: "POST", auth: false, body: { type: "recovery", email, token: code } })));
+  },
   updatePassword: password => req("/auth/v1/user", { method: "PUT", body: { password } }),
   // Links in Supabase emails come back with the session in the address.
   readRedirect() {
