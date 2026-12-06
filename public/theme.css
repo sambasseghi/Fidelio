@@ -350,3 +350,11 @@ html.calm .flip-in { transition: none !important; }
 .rk-c { font-family: "Bebas Neue", sans-serif; font-size: 30px; font-weight: 400; color: var(--pc); }
 .recs { margin: 0; padding-left: 18px; color: var(--ink); }
 #setBtn svg { transform-origin: 50% 50%; will-change: transform; }
+
+/* Small neon Fidelio sign in the corner during a game */
+.minilogo { position: absolute; top: 18px; left: max(18px, 3vw); z-index: 4; pointer-events: none; user-select: none;
+  font-family: "DM Serif Display", Georgia, serif; font-size: 26px; line-height: 1; letter-spacing: -.3px; color: #ffc7b5;
+  text-shadow: 0 0 1px rgba(255, 230, 215, 1), 0 0 8px rgba(255, 75, 45, .75), 0 0 20px rgba(255, 45, 25, .4); opacity: .9; }
+.minilogo span { color: #ffc7b5; }
+.minilogo.hide { display: none; }
+@media (max-width: 600px) { .minilogo { top: 12px; left: 50%; transform: translateX(-50%); font-size: 20px; } #game, #duel { padding-top: 34px; } }

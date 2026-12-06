@@ -406,6 +406,7 @@ let game = null, tick = 0, queue = Promise.resolve(), played = 0, pending = null
 const show = v => {
   ["home", "game", "end", "legal", "duel"].forEach(x => $(x).classList.toggle("hide", x !== v));
   $("homeIcon").classList.toggle("hide", v !== "end");
+  $("miniLogo").classList.toggle("hide", v !== "game" && v !== "duel");
   music.set(v === "game" || (v === "duel" && room && room.phase === "play") ? "game" : "lobby"); music.setDuck(false); neonHum.sync();
   $("foot").classList.toggle("hide", v === "game" || v === "duel");
   $("hdr").classList.toggle("hide", v === "game" || v === "duel");
