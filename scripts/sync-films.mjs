@@ -9,7 +9,8 @@
 
 const TMDB = "https://api.themoviedb.org/3";
 const { TMDB_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
-const LIMIT = Math.min(Number(process.env.FILM_LIMIT || 10000), 10000); // TMDB lets us page through 10,000 at most
+// Every film with at least this many votes on TMDB is included. Lower it for more films.
+const MIN_VOTES = Number(process.env.FILM_MIN_VOTES || 100);
 const CONCURRENCY = 8;
 
 // Extra names TMDB doesn't know about. [what people type, official TMDB title]
@@ -122,11 +123,27 @@ async function main() {
   if (!TMDB_TOKEN || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     throw new Error("Missing TMDB_TOKEN, SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
   }
-  const pages = Math.ceil(LIMIT / 20);
-  console.log(`Fetching the top ${LIMIT} films by vote count…`);
+  // TMDB only lets one search go 500 pages deep, so search one stretch of years at a time.
+  const thisYear = new Date().getFullYear();
+  const ranges = [["1874-01-01", "1929-12-31"]];
+  for (let y = 1930; y <= thisYear + 1; y += y < 1970 ? 5 : 1) {
+    const end = y < 1970 ? Math.min(y + 4, 1969) : y;
+    ranges.push([`${y}-01-01`, `${end}-12-31`]);
+  }
+  console.log(`Fetching every film with at least ${MIN_VOTES} votes…`);
   const found = new Map();
-  await pool(Array.from({ length: pages }, (_, i) => i + 1), async page => {
-    const d = await tmdb(`/discover/movie?sort_by=vote_count.desc&include_adult=false&include_video=false&language=en-US&page=${page}`);
+  const search = (r, page) => tmdb(`/discover/movie?sort_by=vote_count.desc&include_adult=false&include_video=false&language=en-US` +
+    `&vote_count.gte=${MIN_VOTES}&primary_release_date.gte=${r[0]}&primary_release_date.lte=${r[1]}&page=${page}`);
+  const jobs = [];
+  await pool(ranges, async r => {
+    const first = await search(r, 1);
+    for (const m of first?.results || []) if (!m.adult) found.set(m.id, m);
+    const pages = Math.min(first?.total_pages || 1, 500);
+    if (first?.total_pages > 500) console.log(`  ${r[0]} to ${r[1]} has more than 10,000 films, only the top 10,000 are kept`);
+    for (let p = 2; p <= pages; p++) jobs.push([r, p]);
+  });
+  await pool(jobs, async ([r, page]) => {
+    const d = await search(r, page);
     for (const m of d?.results || []) if (!m.adult) found.set(m.id, m);
   });
   console.log(`Found ${found.size}. Fetching details…`);
@@ -154,6 +171,17 @@ async function main() {
   const now = new Date().toISOString();
   await supabase("films", films.map(f => ({ id: f.id, title: f.title, year: f.year, votes: f.votes, updated_at: now })), "resolution=merge-duplicates");
   await supabase("film_names", names.map(n => ({ ...n, source: "tmdb" })), "resolution=ignore-duplicates", "film_id,name");
+  console.log("Updating the film index the site downloads…");
+  const res = await fetch(`${SUPABASE_URL.trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "")}/rest/v1/rpc/refresh_film_index`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_SERVICE_ROLE_KEY,
+      ...(SUPABASE_SERVICE_ROLE_KEY.startsWith("sb_") ? {} : { Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` }),
+      "Content-Type": "application/json",
+    },
+    body: "{}",
+  });
+  if (!res.ok) throw new Error(`Supabase ${res.status} refreshing the film index: ${await res.text()}`);
   console.log("Done.");
 }
 

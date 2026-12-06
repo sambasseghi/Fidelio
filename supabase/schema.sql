@@ -64,7 +64,7 @@ create table if not exists public.film_names (
 );
 create index if not exists film_names_key on public.film_names (key);
 create index if not exists film_names_len on public.film_names (key_len, digits);
-create index if not exists film_names_prefix on public.film_names (key text_pattern_ops);
+create index if not exists film_names_key_c on public.film_names ((key collate "C"));
 
 create table if not exists public.profiles (
   id           uuid primary key references auth.users(id) on delete cascade,
@@ -154,6 +154,57 @@ revoke all on all sequences in schema public from anon, authenticated;
 -- The weekly film sync uses the secret key, which acts as service_role.
 grant select, insert, update, delete on public.films, public.film_names to service_role;
 grant usage, select on all sequences in schema public to service_role;
+
+-- ---------------------------------------------------------------------
+-- Film index for the browser
+-- The site downloads this once and keeps it, so typed answers can be
+-- recognised instantly. The server still checks and records every answer.
+-- ---------------------------------------------------------------------
+
+create materialized view if not exists public.film_keys as
+  with best as (
+    select distinct on (fn.key) fn.key, f.id, f.title, f.votes
+    from film_names fn join films f on f.id = fn.film_id
+    where fn.key <> ''
+    order by fn.key, fn.prio, f.votes desc
+  )
+  select b.key, b.id, b.title,
+         exists (select 1 from film_names fn2 join films f2 on f2.id = fn2.film_id
+                 where fn2.key collate "C" > b.key collate "C"
+                   and fn2.key collate "C" < (b.key || '{') collate "C"
+                   and fn2.film_id <> b.id and f2.votes >= b.votes / 10) as wait
+  from best b;
+create unique index if not exists film_keys_key on public.film_keys (key);
+revoke all on public.film_keys from anon, authenticated;
+
+create table if not exists public.fid_meta (k text primary key, v text not null);
+alter table public.fid_meta enable row level security;
+revoke all on public.fid_meta from anon, authenticated;
+
+create or replace function public.refresh_film_index() returns text
+language plpgsql volatile security definer set search_path = public
+as $$
+declare v text := to_char(clock_timestamp(), 'YYYYMMDDHH24MISSMS');
+begin
+  refresh materialized view public.film_keys;
+  insert into fid_meta (k, v) values ('film_index', v) on conflict (k) do update set v = excluded.v;
+  return v;
+end $$;
+
+create or replace function public.film_index_version() returns text
+language sql stable security definer set search_path = public
+as $$ select coalesce((select v from fid_meta where k = 'film_index'), '0') $$;
+
+create or replace function public.film_index() returns json
+language sql stable security definer set search_path = public
+as $$
+  select json_build_object(
+    'v', public.film_index_version(),
+    'films', (select coalesce(json_agg(json_build_array(id, title)), '[]'::json)
+              from (select distinct id, title from film_keys) f),
+    'keys', (select coalesce(json_agg(json_build_array(key, id, case when wait then 1 else 0 end)), '[]'::json)
+             from film_keys))
+$$;
 
 -- ---------------------------------------------------------------------
 -- Helpers
@@ -355,8 +406,8 @@ begin
   if m.film_id is null then return json_build_object('status', 'none', 'count', g.score); end if;
   -- only wait for longer titles that are reasonably well known, so Titanic doesn't wait for Titanic II
   if not p_force and exists (select 1 from film_names fn2 join films f2 on f2.id = fn2.film_id
-                            where fn2.key like k || '%' and fn2.key <> k and fn2.film_id <> m.film_id
-                              and f2.votes >= m.votes / 10) then
+                            where fn2.key collate "C" > k collate "C" and fn2.key collate "C" < (k || '{') collate "C"
+                              and fn2.film_id <> m.film_id and f2.votes >= m.votes / 10) then
     return json_build_object('status', 'wait', 'count', g.score);
   end if;
   if m.film_id = any (g.found_ids) then
@@ -711,6 +762,7 @@ begin
   if length(public.fid_key(p_alias)) = 0 then raise exception 'That alias is empty.'; end if;
   insert into film_names (film_id, name, prio, source) values (p_film, btrim(p_alias), 0, 'admin')
   on conflict (film_id, name) do update set prio = 0, source = 'admin';
+  perform public.refresh_film_index();
 end $$;
 
 create or replace function public.admin_remove_alias(p_film bigint, p_alias text) returns void
@@ -719,6 +771,7 @@ as $$
 begin
   perform public.fid_require_admin();
   delete from film_names where film_id = p_film and name = p_alias and source = 'admin';
+  perform public.refresh_film_index();
 end $$;
 
 create or replace function public.admin_check_username(p_username text) returns json
@@ -784,11 +837,14 @@ end $$;
 revoke execute on all functions in schema public from public, anon, authenticated;
 
 grant execute on function public.fid_key(text), public.fid_unaccent(text) to anon, authenticated, service_role;
+grant execute on function public.refresh_film_index() to service_role;
 grant execute on function
   public.username_available(text),
   public.start_game(int),
   public.submit_guess(uuid, text),
   public.auto_guess(uuid, text, boolean),
+  public.film_index_version(),
+  public.film_index(),
   public.finish_game(uuid),
   public.leaderboard(int, text, int, int, text),
   public.leaderboard_meta(int, text),

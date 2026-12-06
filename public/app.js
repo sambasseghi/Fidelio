@@ -143,6 +143,31 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   loadBoard();
 });
 
+/* ---------- instant film index ----------
+   The browser keeps a copy of every film name so answers are recognised the moment
+   they're typed. The server still checks and records each one in the background. */
+const XMAP = { "ß": "ss", "æ": "ae", "ø": "o", "œ": "oe", "ł": "l", "đ": "d", "þ": "th", "ð": "d" };
+const fkey = t => String(t || "").toLowerCase().replace(/[ßæøœłđþð]/g, c => XMAP[c]).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  .replace(/&/g, " and ").replace(/[^a-z0-9 ]/g, " ").replace(/\b(part|pt)\b/g, " ").replace(/\biii\b/g, "3").replace(/\bii\b/g, "2")
+  .replace(/\biv\b/g, "4").replace(/\btwo\b/g, "2").replace(/\bthree\b/g, "3").replace(/\s+/g, " ").trim().replace(/^(the|a|an) /, "").replace(/ /g, "");
+let FIDX = null, FTITLE = null, indexLoading = null;
+function loadIndex() {
+  if (!configured || FIDX) return Promise.resolve();
+  return indexLoading ||= (async () => {
+    try {
+      const v = await rpc("film_index_version");
+      let c = null;
+      try { c = JSON.parse(localStorage.getItem("fid_films") || "null"); } catch (e) {}
+      if (!c || c.v !== v) {
+        c = await rpc("film_index");
+        try { localStorage.setItem("fid_films", JSON.stringify(c)); } catch (e) { try { localStorage.removeItem("fid_films"); } catch (x) {} }
+      }
+      FTITLE = new Map(c.films);
+      FIDX = new Map(c.keys.map(([k, id, w]) => [k, [id, w]]));
+    } catch (e) { indexLoading = null; }
+  })();
+}
+
 /* ---------- game ---------- */
 let game = null, tick = 0, queue = Promise.resolve(), played = 0, pending = null;
 const show = v => {
@@ -158,7 +183,8 @@ async function start() {
   try {
     const g = await rpc("start_game", { p_mode: mode });
     const offset = Date.parse(g.server_now) - Date.now();
-    game = { id: g.id, mode, end: Date.parse(g.ends_at) - offset, dur: mode * 60000, over: false, count: 0 };
+    game = { id: g.id, mode, end: Date.parse(g.ends_at) - offset, dur: mode * 60000, over: false, count: 0, local: new Set(), pending: new Set() };
+    loadIndex();
     $("filmCount").textContent = `${Number(g.films).toLocaleString()} films to find`;
     $("chips").innerHTML = ""; $("cnt").textContent = "0"; $("fb").textContent = ""; $("fb").className = "fb";
     $("gIn").value = ""; $("gIn").disabled = false;
@@ -187,7 +213,11 @@ function showResult(v, r, g) {
 }
 async function guess(v, g) {
   if (g.over) return;
-  try { showResult(v, await rpc("submit_guess", { p_game: g.id, p_guess: v }), g); }
+  try {
+    const r = await rpc("submit_guess", { p_game: g.id, p_guess: v });
+    if ((r.status === "ok" || r.status === "dup") && FIDX) { const e = FIDX.get(fkey(r.title)); if (e) g.local.add(e[0]); }
+    showResult(v, r, g);
+  }
   catch (e) { $("fb").textContent = e.message; $("fb").className = "fb no"; }
 }
 // Correct answers count as soon as they're typed, without pressing Enter.
@@ -200,7 +230,7 @@ async function autoCheck(v, force) {
   try { r = await rpc("auto_guess", { p_game: g.id, p_guess: v, p_force: force }); } catch (e) { return; }
   if (g.over) return;
   if (r.status === "wait") {
-    if ($("gIn").value === v) { clearTimeout(autoT); autoT = setTimeout(() => autoCheck(v, true), 900); }
+    if ($("gIn").value === v) { clearTimeout(autoT); autoT = setTimeout(() => autoCheck(v, true), 650); }
     return;
   }
   if (r.status === "ok" || r.status === "dup") {
@@ -208,11 +238,35 @@ async function autoCheck(v, force) {
     showResult(v, r, g);
   } else if (r.status === "over") finish(true);
 }
+function accept(v, id, g) {
+  if (g.over) return;
+  $("gIn").value = "";
+  const title = FTITLE.get(id) || v.trim();
+  if (g.local.has(id)) { showResult(v, { status: "dup", title }, g); return; }
+  g.local.add(id);
+  g.count++;
+  showResult(v, { status: "ok", title, count: g.count }, g);
+  const chip = $("chips").firstElementChild;
+  const undo = () => { g.local.delete(id); g.count = Math.max(0, g.count - 1); if (chip) chip.remove(); $("cnt").textContent = g.count; };
+  const p = rpc("auto_guess", { p_game: g.id, p_guess: v, p_force: true }).then(r => {
+    if (r.status === "over") { undo(); finish(true); }
+    else if (r.status === "none") undo();
+    else if (r.status === "dup") { undo(); g.local.add(id); }
+    else if (typeof r.count === "number" && r.count > g.count) { g.count = r.count; $("cnt").textContent = g.count; }
+  }).catch(() => {}).finally(() => g.pending.delete(p));
+  g.pending.add(p);
+}
 $("gIn").addEventListener("input", () => {
   clearTimeout(autoT);
-  const v = $("gIn").value;
-  if (!v.trim() || !game || game.over) return;
-  autoT = setTimeout(() => autoCheck(v, false), 200);
+  const v = $("gIn").value, g = game;
+  if (!v.trim() || !g || g.over) return;
+  if (!FIDX) { autoT = setTimeout(() => autoCheck(v, false), 150); return; }
+  const e = FIDX.get(fkey(v));
+  if (!e) return;
+  const [id, wait] = e;
+  // a well known longer title starts the same way, like Alien and Aliens, so give them a moment
+  if (wait) autoT = setTimeout(() => { if ($("gIn").value === v) accept(v, id, g); }, 650);
+  else accept(v, id, g);
 });
 $("gForm").onsubmit = e => {
   e.preventDefault();
@@ -229,6 +283,7 @@ async function finish(timeUp) {
   clearInterval(tick);
   $("gIn").disabled = true;
   played += Math.min(g.dur, g.dur - Math.max(0, g.end - Date.now()));
+  await Promise.race([Promise.allSettled([...g.pending]), new Promise(res => setTimeout(res, 3000))]);
   await queue;
   let r;
   try { r = await rpc("finish_game", { p_game: g.id }); }
@@ -524,6 +579,7 @@ window.addEventListener("hashchange", () => { const k = location.hash.slice(1); 
   renderTimes(); renderHdr();
   const redirect = configured ? auth.readRedirect() : null;
   if (configured && auth.signedIn) await afterSignIn(); else loadBoard();
+  setTimeout(loadIndex, 300);
   if (redirect && redirect.error) toast(redirect.error);
   else if (redirect && redirect.type === "recovery") openM("reset");
   else if (redirect && redirect.type === "signup") toast(`Your email is confirmed. Welcome to Fidelio${me ? ", " + me.username : ""}!`);
