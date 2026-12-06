@@ -292,3 +292,5 @@ html.calm .flip-in { transition: none !important; }
 .res .pb b { font-weight: 700; }
 @keyframes pbpop { from { transform: scale(.4); opacity: 0; } }
 .confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 30; }
+
+.chip.nc { opacity: .45; text-decoration: line-through; }

@@ -327,8 +327,21 @@ const idb = (() => {
   }));
   return { get: k => run("readonly", s => s.get(k)).catch(() => null), set: (k, v) => run("readwrite", s => s.put(v, k)).catch(() => {}) };
 })();
+// Checks for a newer film list. Called at the start of every game, so a tab left open
+// for hours never plays with an out of date list.
+async function refreshIndex() {
+  if (!configured || !FIDX) return;
+  try {
+    const v = await rpc("film_index_version"), c = await idb.get("films");
+    if (c && c.v === v) return;
+    const n = await rpc("film_index");
+    FTITLE = new Map(n.films); FIDX = new Map(n.keys.map(([k, id, w]) => [k, [id, w]]));
+    idb.set("films", n);
+  } catch (e) {}
+}
 function loadIndex() {
   if (!configured) return Promise.resolve();
+  if (indexLoading && FIDX) { refreshIndex(); return indexLoading; }
   return indexLoading ||= (async () => {
     const use = c => { FTITLE = new Map(c.films); FIDX = new Map(c.keys.map(([k, id, w]) => [k, [id, w]])); };
     let c = await idb.get("films");
@@ -458,11 +471,21 @@ function accept(v, id, g) {
   showResult(v, { status: "ok", title, count: g.count }, g, id);
   const chip = $("chips").firstElementChild;
   const undo = () => { g.local.delete(id); g.count = Math.max(0, g.count - 1); if (chip) chip.remove(); $("cnt").textContent = g.count; };
-  // the server checks the same film the player saw, so a counted answer stays counted
-  const p = rpc("auto_guess", { p_game: g.id, p_guess: v, p_force: true, p_film: id }).then(r => {
-    if (r.status === "over") { undo(); finish(true); }
-    else if (typeof r.count === "number" && r.count > g.count) { g.count = r.count; $("cnt").textContent = g.count; }
-  }).catch(() => {}).finally(() => g.pending.delete(p));
+  // Send it to the server, trying again if the connection drops. The count on screen
+  // always ends up matching what the server saved.
+  const send = async () => {
+    for (let i = 0; i < 4; i++) {
+      try { return await rpc("auto_guess", { p_game: g.id, p_guess: v, p_force: true, p_film: id }); }
+      catch (e) { await new Promise(r => setTimeout(r, 400 * (i + 1))); }
+    }
+    return null;
+  };
+  const p = send().then(r => {
+    if (!r) return;
+    if (r.status === "over") { undo(); finish(true); return; }
+    if (r.status !== "ok" && chip) { chip.classList.add("nc"); chip.title = "This one didn't count"; g.local.delete(id); }
+    if (r.status !== "ok") { g.count = Math.max(0, g.count - 1); $("cnt").textContent = g.count; }
+  }).finally(() => g.pending.delete(p));
   g.pending.add(p);
 }
 $("gIn").addEventListener("input", () => {

@@ -438,10 +438,17 @@ end $$;
 -- so half typed titles never score. If a longer title also starts with what
 -- they've typed, like "Alien" and "Aliens", it waits for them to pause first.
 drop function if exists public.auto_guess(uuid, text, boolean);
+-- Rejected answers that the browser thought were right, kept so mismatches can be looked into.
+create table if not exists public.guess_misses (
+  id bigserial primary key, at timestamptz not null default now(), game uuid, guess text, film bigint, status text, server_film bigint
+);
+alter table public.guess_misses enable row level security;
+revoke all on public.guess_misses from anon, authenticated;
+
 create or replace function public.auto_guess(p_game uuid, p_guess text, p_force boolean default false, p_film bigint default null) returns json
-language plpgsql volatile security definer set search_path = public
+language plpgsql volatile security definer set search_path = public, extensions
 as $$
-declare g games; k text := public.fid_key(p_guess); m record;
+declare g games; k text := public.fid_key(p_guess); m record; r json;
 begin
   select * into g from games where id = p_game for update;
   if not found then raise exception 'Game not found.'; end if;
@@ -449,27 +456,37 @@ begin
   if g.finished_at is not null or now() > g.ends_at + interval '2 seconds' then
     return json_build_object('status', 'over', 'count', g.score);
   end if;
-  if length(k) < 2 or length(p_guess) > 200 then return json_build_object('status', 'none', 'count', g.score); end if;
-  -- the browser already matched a film: count that one if the typed name belongs to it,
-  -- so the server never disagrees with what the player saw
+  if length(k) < 1 or length(p_guess) > 200 then return json_build_object('status', 'none', 'count', g.score); end if;
   if p_film is not null then
+    -- the browser matched this film: count it if the typed name belongs to it
     select f.id as film_id, f.title, f.year, f.votes into m
     from film_names fn join films f on f.id = fn.film_id
     where fn.key = k and fn.film_id = p_film limit 1;
+    -- the browser's film list can be a little out of date, so allow a close match to that film's names
+    if m.film_id is null then
+      select f.id as film_id, f.title, f.year, f.votes into m
+      from film_names fn join films f on f.id = fn.film_id
+      where fn.film_id = p_film
+        and (extensions.levenshtein_less_equal(fn.key, k, 3) <= 3 or fn.key like k || '%' or k like fn.key || '%')
+      limit 1;
+    end if;
   end if;
   if m.film_id is null then
     select f.id as film_id, f.title, f.year, f.votes into m
     from film_names fn join films f on f.id = fn.film_id
     where fn.key = k order by fn.prio, f.votes desc limit 1;
   end if;
-  if m.film_id is null then return json_build_object('status', 'none', 'count', g.score); end if;
-  -- only wait for longer titles that are reasonably well known, so Titanic doesn't wait for Titanic II
+  if m.film_id is null then
+    if p_film is not null then insert into guess_misses (game, guess, film, status) values (g.id, p_guess, p_film, 'none'); end if;
+    return json_build_object('status', 'none', 'count', g.score);
+  end if;
   if not p_force and exists (select 1 from film_names fn2 join films f2 on f2.id = fn2.film_id
                             where fn2.key collate "C" > k collate "C" and fn2.key collate "C" < (k || '{') collate "C"
                               and fn2.film_id <> m.film_id and f2.votes >= m.votes / 10) then
     return json_build_object('status', 'wait', 'count', g.score);
   end if;
   if m.film_id = any (g.found_ids) then
+    if p_film is not null and p_film <> m.film_id then insert into guess_misses (game, guess, film, status, server_film) values (g.id, p_guess, p_film, 'dup', m.film_id); end if;
     return json_build_object('status', 'dup', 'title', m.title, 'year', m.year, 'count', g.score);
   end if;
   update games set found_ids = found_ids || m.film_id, score = score + 1, guesses = guesses + 1 where id = g.id;
