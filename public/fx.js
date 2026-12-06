@@ -1,6 +1,6 @@
 // Fidelio visual effects. Uses GSAP (gsap.com) and Lenis (lenis.darkroom.engineering).
 // Several effects are inspired by React Bits (reactbits.dev, MIT + Commons Clause):
-// SplitText, BlurText, Grainient, Magnet, ClickSpark, AnimatedList, CountUp, SpotlightCard and PillNav.
+// SplitText, BlurText, Grainient, ClickSpark, AnimatedList, CountUp, SpotlightCard and PillNav.
 // Everything here is decoration only. If a library fails to load, the site works exactly the same.
 (() => {
   const gsap = window.gsap;
@@ -64,20 +64,6 @@
   new MutationObserver(moveInd).observe(times, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-pressed"] });
   addEventListener("resize", () => { first = true; moveInd(); });
   requestAnimationFrame(moveInd);
-
-  /* Play button: drifts towards the pointer, like React Bits' Magnet. */
-  const magnet = el => {
-    if (!el || !fine) return;
-    const xTo = gsap.quickTo(el, "x", { duration: .5, ease: "power3" });
-    const yTo = gsap.quickTo(el, "y", { duration: .5, ease: "power3" });
-    el.addEventListener("pointermove", e => {
-      const r = el.getBoundingClientRect();
-      xTo((e.clientX - r.left - r.width / 2) * .18);
-      yTo((e.clientY - r.top - r.height / 2) * .3);
-    });
-    el.addEventListener("pointerleave", () => { gsap.to(el, { x: 0, y: 0, duration: .8, ease: "elastic.out(1, .4)" }); });
-  };
-  magnet($("playBtn"));
 
   /* Sparks on click, like React Bits' ClickSpark. */
   const cv = document.createElement("canvas");
