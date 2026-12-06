@@ -87,19 +87,20 @@ input::placeholder { color: #8d775a; }
 .marquee .bulb { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff8e0, var(--bulb) 45%, #c98a2c); box-shadow: 0 0 6px 2px rgba(255, 200, 110, .75), 0 0 16px 4px rgba(255, 170, 70, .35); }
 .logo h1, html.fx .logo h1 {
   font-family: "DM Serif Display", Georgia, serif !important; font-weight: 400; font-size: clamp(52px, 12vw, 76px); line-height: 1; letter-spacing: -.5px;
-  color: #ffe9dc; overflow: visible; padding: 0;
-  text-shadow: 0 0 1px rgba(255, 240, 230, .9), 0 0 10px rgba(255, 86, 52, .55), 0 0 28px rgba(255, 50, 25, .3);
+  color: #ffb9a4; overflow: visible; padding: 0;
+  text-shadow: 0 0 1px rgba(255, 220, 205, .9), 0 0 10px rgba(255, 70, 40, .7), 0 0 28px rgba(255, 40, 20, .4);
 }
-.logo h1 span { color: #ffe9dc !important; }
+.logo h1 span { color: #ffb9a4 !important; }
 .fx-word { color: inherit; }
 .logo p { font-size: 13px; letter-spacing: .22em; text-transform: uppercase; color: var(--mute); margin-top: 18px; }
 
 /* Ticket stub time buttons */
 .times { gap: 8px; }
+@media (max-width: 420px) { .times button, html.fx .times button { font-size: 19px; padding: 4px 10px 0 14px; } }
 
 .times button, html.fx .times button {
-  font-weight: 600;
-  background: var(--cream); color: #241309; border: 0; border-radius: 5px; min-width: 0; padding: 0 14px 0 18px;
+  font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 21px; letter-spacing: .08em; line-height: 1;
+  background: var(--cream); color: #241309; border: 0; border-radius: 5px; min-width: 0; padding: 4px 14px 0 18px;
   -webkit-backdrop-filter: none; backdrop-filter: none;
   -webkit-mask: radial-gradient(circle at 0 50%, transparent 6px, #000 6.5px) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 6px, #000 6.5px) right / 51% 100% no-repeat;
   mask: radial-gradient(circle at 0 50%, transparent 6px, #000 6.5px) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 6px, #000 6.5px) right / 51% 100% no-repeat;
