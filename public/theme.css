@@ -349,3 +349,4 @@ html.calm .flip-in { transition: none !important; }
 .rk-n .chips { margin-top: 8px; }
 .rk-c { font-family: "Bebas Neue", sans-serif; font-size: 30px; font-weight: 400; color: var(--pc); }
 .recs { margin: 0; padding-left: 18px; color: var(--ink); }
+#setBtn svg { transform-origin: 50% 50%; will-change: transform; }

@@ -44,7 +44,7 @@ const renderHdr = () => {
     : `<div class="hrow"><button class="link" data-si>Sign in</button><button class="btn primary" data-su>Create account</button></div>`)
     + `<div class="hrow"><button class="btn" id="frBtn">Friends${me && fr.incoming.length ? `<span class="badge">${fr.incoming.length}</span>` : ""}</button><button class="btn gear" id="setBtn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button></div>`;
   $("frBtn").onclick = openFr;
-  $("setBtn").onclick = openSettings;
+  $("setBtn").onclick = () => { spinGear(); openSettings(); };
   if (me) {
     $("meBtn").onclick = () => openProfile(me.username);
     $("out").onclick = async () => { await auth.signOut(); me = null; refreshAll(); toast("You're signed out"); };
@@ -314,6 +314,14 @@ const sfx = {
     });
     tone(ctx, { f: 1567.98, at: .2, dur: .5, gain: .05, attack: .003 });
     tone(ctx, { f: 2349.32, at: .2, dur: .35, gain: .015, attack: .003 });
+  },
+  // Settings: a film reel spinning up and winding down. One sprocket click for every 30 degrees
+  // the gear turns, so the sound speeds up and slows down exactly with the spin.
+  reel(times, dur) {
+    const ctx = audio(); if (!ctx) return;
+    times.forEach((at, i) => noise(ctx, { at, dur: .014, gain: .05 + .03 * Math.sin(Math.PI * i / times.length), freq: 2600 + Math.random() * 600, q: 5 }));
+    noise(ctx, { dur, gain: .02, freq: 500, sweep: 1400, q: .7 });
+    noise(ctx, { at: dur * .5, dur: dur * .5, gain: .018, freq: 1400, sweep: 400, q: .7 });
   },
   // Running out of time: a heartbeat each second with a soft tick on top.
   // It gets a little louder and higher as time runs down, and doubles up in the last five seconds.
@@ -756,6 +764,21 @@ const music = (() => {
 ["pointerdown", "keydown"].forEach(ev => addEventListener(ev, () => music.start(), { once: true, capture: true }));
 document.addEventListener("visibilitychange", () => { music.sync(); neonHum.sync(); });
 document.addEventListener("fid:flicker", e => { if (!$("home").classList.contains("hide")) sfx.neon(e.detail && e.detail.big); });
+
+// The settings gear spins two full turns, easing in and out, with the reel sound in step.
+function spinGear() {
+  const svg = document.querySelector("#setBtn svg"); if (!svg) return;
+  const T = .9, turns = 720, ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  const inv = y => y < .5 ? Math.cbrt(y / 4) : 1 - Math.cbrt(2 * (1 - y)) / 2;
+  sfx.reel(Array.from({ length: turns / 30 }, (_, i) => T * inv((i + 1) / (turns / 30))), T);
+  if (S.calm) return;
+  const t0 = performance.now();
+  (function frame(now) {
+    const x = Math.min(1, (now - t0) / (T * 1000));
+    svg.style.transform = `rotate(${ease(x) * turns}deg)`;
+    if (x < 1) requestAnimationFrame(frame); else svg.style.transform = "";
+  })(t0);
+}
 
 /* ---------- settings ---------- */
 function openSettings() {
