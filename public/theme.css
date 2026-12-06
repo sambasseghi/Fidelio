@@ -382,3 +382,7 @@ html.calm .flip-in { transition: none !important; }
 .pstreak .flame { width: 26px; height: 26px; color: #ff6a3d; }
 .pstreak div { display: grid; } .pstreak span { color: var(--mute); font-size: 13px; }
 .estreak.hide { display: none !important; }
+
+.pfname { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.streak.pf { font-family: Inter, sans-serif; font-size: 14px; padding: 3px 10px 3px 7px; vertical-align: middle; }
+.streak.pf small { font-weight: 600; opacity: .7; margin-left: 4px; font-size: 12px; }
