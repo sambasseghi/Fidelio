@@ -64,7 +64,7 @@
       bulbs = pts.map(([x, y]) => { const b = document.createElement("i"); b.className = "bulb"; b.style.left = x + "px"; b.style.top = y + "px"; mq.appendChild(b); return b; });
       gsap.killTweensOf(".marquee .bulb");
       gsap.set(bulbs, { opacity: .3 });
-      gsap.to(bulbs, { opacity: 1, duration: .4, ease: "power1.inOut", stagger: { each: .07, repeat: -1, yoyo: true } });
+      gsap.to(bulbs, { opacity: 1, duration: 1, ease: "sine.inOut", stagger: { each: .18, repeat: -1, yoyo: true } });
     };
     place();
     let rt = 0;
