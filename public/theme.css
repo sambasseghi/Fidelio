@@ -169,3 +169,9 @@ html.fx .lb::after, html.fx .card::after { background: radial-gradient(260px cir
 .foot { border-top-color: #3b2819; }
 .note { color: var(--mute); }
 
+
+/* Close button in the top right of the profile window */
+.xwrap { position: sticky; top: 0; height: 0; display: flex; justify-content: flex-end; z-index: 3; }
+.xbtn { display: grid; place-items: center; width: 36px; height: 36px; margin: -8px -6px 0 0; padding: 0; border-radius: 50%; border: 1px solid #c9a25a66; background: #1a100a; color: var(--cream); cursor: pointer; transition: border-color .15s, color .15s; }
+.xbtn:hover { border-color: var(--brass); color: var(--bulb); }
+.pfh { padding-right: 36px; }
