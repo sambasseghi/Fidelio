@@ -224,6 +224,16 @@ const sfx = {
     tone(ctx, { f: 262, f2: 196, at: .28, dur: .45, gain: .06, attack: .01 });
     tone(ctx, { f: 98, f2: 65, at: .3, dur: .3, gain: .12, attack: .008 });
   },
+  // Home: two warm, wooden notes that settle back down to the home note, like a lobby chime.
+  home() {
+    streak = 0;
+    const ctx = audio(); if (!ctx) return;
+    [[783.99, 0], [523.25, .11]].forEach(([f, at]) => {
+      tone(ctx, { f, at, dur: .38, gain: .1, type: "triangle", attack: .003 });
+      tone(ctx, { f: f * 4, at, dur: .06, gain: .012, attack: .002 });
+    });
+    tone(ctx, { f: 261.63, at: .11, dur: .5, gain: .05, attack: .01 });
+  },
   // Running out of time: a heartbeat each second with a soft tick on top.
   // It gets a little louder and higher as time runs down, and doubles up in the last five seconds.
   pulse(left, total) {
@@ -530,7 +540,7 @@ function renderCta() {
 $("endBtn").onclick = () => { sfx.stop(); finish(false); };
 $("again").onclick = () => { sfx.start(); start(); };
 $("playBtn").onclick = () => { sfx.start(); start(); };
-$("homeBtn").onclick = () => { show("home"); loadBoard(); };
+$("homeBtn").onclick = () => { sfx.home(); show("home"); loadBoard(); };
 $("share").onclick = async () => {
   if (!pending) return;
   const t = `I named ${pending.score} film${pending.score === 1 ? "" : "s"} in ${pending.mode} minute${pending.mode > 1 ? "s" : ""} on Fidelio. Can you beat me? ${location.origin}`;
