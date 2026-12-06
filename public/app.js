@@ -212,19 +212,21 @@ const fkey = t => String(t || "").toLowerCase().replace(/[ßæøœłđþð]/g, c
   .replace(/\biv\b/g, "4").replace(/\btwo\b/g, "2").replace(/\bthree\b/g, "3").replace(/\s+/g, " ").trim().replace(/^(the|a|an) /, "").replace(/ /g, "");
 let FIDX = null, FTITLE = null, indexLoading = null;
 function loadIndex() {
-  if (!configured || FIDX) return Promise.resolve();
+  if (!configured) return Promise.resolve();
   return indexLoading ||= (async () => {
+    const use = c => { FTITLE = new Map(c.films); FIDX = new Map(c.keys.map(([k, id, w]) => [k, [id, w]])); };
+    let c = null;
+    try { c = JSON.parse(localStorage.getItem("fid_films") || "null"); } catch (e) {}
+    // use the saved copy straight away so answers are instant from the first keypress
+    if (c && c.keys) use(c);
     try {
       const v = await rpc("film_index_version");
-      let c = null;
-      try { c = JSON.parse(localStorage.getItem("fid_films") || "null"); } catch (e) {}
       if (!c || c.v !== v) {
         c = await rpc("film_index");
+        use(c);
         try { localStorage.setItem("fid_films", JSON.stringify(c)); } catch (e) { try { localStorage.removeItem("fid_films"); } catch (x) {} }
       }
-      FTITLE = new Map(c.films);
-      FIDX = new Map(c.keys.map(([k, id, w]) => [k, [id, w]]));
-    } catch (e) { indexLoading = null; }
+    } catch (e) { if (!FIDX) indexLoading = null; }
   })();
 }
 
@@ -302,6 +304,7 @@ async function guess(v, g) {
   try {
     const r = await rpc("submit_guess", { p_game: g.id, p_guess: v });
     if ((r.status === "ok" || r.status === "dup") && FIDX) { const e = FIDX.get(fkey(r.title)); if (e) g.local.add(e[0]); }
+    if (r.status === "dup" && !$("gIn").value) $("gIn").value = v;
     showResult(v, r, g);
   }
   catch (e) { $("fb").textContent = e.message; $("fb").className = "fb no"; }
@@ -334,10 +337,9 @@ function accept(v, id, g) {
   showResult(v, { status: "ok", title, count: g.count }, g, id);
   const chip = $("chips").firstElementChild;
   const undo = () => { g.local.delete(id); g.count = Math.max(0, g.count - 1); if (chip) chip.remove(); $("cnt").textContent = g.count; };
-  const p = rpc("auto_guess", { p_game: g.id, p_guess: v, p_force: true }).then(r => {
+  // the server checks the same film the player saw, so a counted answer stays counted
+  const p = rpc("auto_guess", { p_game: g.id, p_guess: v, p_force: true, p_film: id }).then(r => {
     if (r.status === "over") { undo(); finish(true); }
-    else if (r.status === "none") undo();
-    else if (r.status === "dup") { undo(); g.local.add(id); }
     else if (typeof r.count === "number" && r.count > g.count) { g.count = r.count; $("cnt").textContent = g.count; }
   }).catch(() => {}).finally(() => g.pending.delete(p));
   g.pending.add(p);
@@ -361,8 +363,11 @@ $("gForm").onsubmit = e => {
   clearTimeout(autoT);
   const v = $("gIn").value;
   if (!v.trim() || !game || game.over) return;
-  $("gIn").value = "";
   const g = game;
+  // already found: say so, but leave what they typed in the box
+  const known = FIDX && FIDX.get(fkey(v));
+  if (known && g.local.has(known[0])) { showResult(v, { status: "dup", title: FTITLE.get(known[0]) || v.trim() }, g); return; }
+  $("gIn").value = "";
   queue = queue.then(() => guess(v, g));
 };
 async function finish(timeUp) {
@@ -707,7 +712,7 @@ window.addEventListener("hashchange", () => { const k = location.hash.slice(1); 
   renderTimes(); renderHdr();
   const redirect = configured ? auth.readRedirect() : null;
   if (configured && auth.signedIn) await afterSignIn(); else loadBoard();
-  setTimeout(loadIndex, 300);
+  loadIndex();
   if (redirect && redirect.error) toast(redirect.error);
   else if (redirect && redirect.type === "recovery") openM("reset");
   else if (redirect && redirect.type === "signup") toast(`Your email is confirmed. Welcome to Fidelio${me ? ", " + me.username : ""}!`);

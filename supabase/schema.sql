@@ -394,7 +394,8 @@ end $$;
 -- Checks an answer while the player is still typing. Only exact matches count,
 -- so half typed titles never score. If a longer title also starts with what
 -- they've typed, like "Alien" and "Aliens", it waits for them to pause first.
-create or replace function public.auto_guess(p_game uuid, p_guess text, p_force boolean default false) returns json
+drop function if exists public.auto_guess(uuid, text, boolean);
+create or replace function public.auto_guess(p_game uuid, p_guess text, p_force boolean default false, p_film bigint default null) returns json
 language plpgsql volatile security definer set search_path = public
 as $$
 declare g games; k text := public.fid_key(p_guess); m record;
@@ -406,9 +407,18 @@ begin
     return json_build_object('status', 'over', 'count', g.score);
   end if;
   if length(k) < 2 or length(p_guess) > 200 then return json_build_object('status', 'none', 'count', g.score); end if;
-  select f.id as film_id, f.title, f.year, f.votes into m
-  from film_names fn join films f on f.id = fn.film_id
-  where fn.key = k order by fn.prio, f.votes desc limit 1;
+  -- the browser already matched a film: count that one if the typed name belongs to it,
+  -- so the server never disagrees with what the player saw
+  if p_film is not null then
+    select f.id as film_id, f.title, f.year, f.votes into m
+    from film_names fn join films f on f.id = fn.film_id
+    where fn.key = k and fn.film_id = p_film limit 1;
+  end if;
+  if m.film_id is null then
+    select f.id as film_id, f.title, f.year, f.votes into m
+    from film_names fn join films f on f.id = fn.film_id
+    where fn.key = k order by fn.prio, f.votes desc limit 1;
+  end if;
   if m.film_id is null then return json_build_object('status', 'none', 'count', g.score); end if;
   -- only wait for longer titles that are reasonably well known, so Titanic doesn't wait for Titanic II
   if not p_force and exists (select 1 from film_names fn2 join films f2 on f2.id = fn2.film_id
@@ -889,7 +899,7 @@ grant execute on function
   public.username_available(text),
   public.start_game(int),
   public.submit_guess(uuid, text),
-  public.auto_guess(uuid, text, boolean),
+  public.auto_guess(uuid, text, boolean, bigint),
   public.film_index_version(),
   public.film_index(),
   public.finish_game(uuid),
