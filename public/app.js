@@ -1303,7 +1303,7 @@ setInterval(() => { if (me && document.visibilityState === "visible") loadFriend
 document.addEventListener("visibilitychange", () => { if (me && document.visibilityState === "visible") loadFriends(); });
 
 /* ---------- legal pages ---------- */
-const CONTACT = `<p>Owner: Sam<br>Email: <a href="mailto:primusinterparess@yahoo.com">primusinterparess@yahoo.com</a></p>`;
+const CONTACT = `<p>Owner: Sam<br>Email: <a href="mailto:sambasseghi@yahoo.com">sambasseghi@yahoo.com</a></p>`;
 const LEGAL = {
   terms: `<h1>Terms of use</h1><p style="color:var(--mute)">Last updated 5 December 2026</p>
 <h2>1. About Fidelio</h2><p>Fidelio is a free online game where you name as many films as you can before the timer runs out. It is run by the owner named at the end of these terms. By using Fidelio you agree to these terms.</p>
