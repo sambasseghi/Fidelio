@@ -397,12 +397,12 @@ const sfx = {
     [0, .045, .085].forEach((at, i) => noise(ctx, { at, dur: .025, gain: .09 - i * .02, freq: 2200 - i * 300, q: 3 }));
     tone(ctx, { f: 420, f2: 300, at: .01, dur: .09, gain: .06, type: "triangle", attack: .002 });
   },
-  // Close: a soft curtain swish drawing shut, with a gentle low tap as it meets.
+  // Close: a light clapperboard tap, a short wooden clack with a soft low thud under it.
   close() {
     const ctx = audio(); if (!ctx) return;
-    noise(ctx, { at: 0, dur: .2, gain: .08, freq: 1800, sweep: 600, q: .7 });
-    tone(ctx, { f: 520, f2: 330, at: .02, dur: .16, gain: .03, type: "sine", attack: .01 });
-    tone(ctx, { f: 160, f2: 120, at: .17, dur: .08, gain: .06, type: "triangle", attack: .002 });
+    noise(ctx, { at: 0, dur: .025, gain: .22, freq: 3200, sweep: 1800, q: 2.2 });
+    tone(ctx, { f: 880, f2: 600, at: 0, dur: .05, gain: .035, type: "triangle", attack: .001 });
+    tone(ctx, { f: 150, f2: 110, at: .005, dur: .07, gain: .07, type: "sine", attack: .002 });
   },
   // Streak up: a flame catching with a soft whoosh, then two bright rising notes.
   streakUp() {
