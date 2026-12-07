@@ -2,35 +2,13 @@
 // Several effects are inspired by React Bits (reactbits.dev, MIT + Commons Clause):
 // SplitText, BlurText, ClickSpark, AnimatedList, CountUp, SpotlightCard and PillNav.
 // Everything here is decoration only. If a library fails to load, the site works exactly the same.
-// The sign's lettering has a thin groove down each stroke, like engraved cinema lettering.
-// Each letter carries its own character in data-l so CSS can draw the groove over it.
-window.fidGroove = el => {
-  if (!el) return;
-  const done = el.querySelectorAll(".fx-word > div, .fx-word > span");
-  if (done.length) { done.forEach(d => { d.dataset.l = d.textContent; }); return; }
-  const t = el.firstChild;
-  if (!t || t.nodeType !== 3) return;
-  const b = document.createElement("b");
-  b.className = "fx-word"; b.setAttribute("aria-label", t.textContent);
-  [...t.textContent].forEach(ch => {
-    const s = document.createElement("span");
-    s.setAttribute("aria-hidden", "true"); s.textContent = ch; s.dataset.l = ch;
-    b.appendChild(s);
-  });
-  el.replaceChild(b, t);
-};
-window.fidGroove(document.getElementById("miniLogo"));
-// Only draw the groove once the lettering's own font has loaded, never over a stand in font.
-document.fonts?.load('900 80px "Big Shoulders"').then(() => {
-  if (document.fonts.check('900 80px "Big Shoulders"')) document.documentElement.classList.add("groove");
-}).catch(() => {});
 (() => {
   const gsap = window.gsap;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const fine = matchMedia("(pointer: fine)").matches;
   let calm = false;
   try { calm = !!(JSON.parse(localStorage.getItem("fid_settings") || "{}").calm); } catch (e) {}
-  if (!gsap || reduce || calm || !window.SplitText) { window.fidGroove(document.querySelector(".logo h1")); if (!gsap || reduce || calm) return; }
+  if (!gsap || reduce || calm) return;
   document.documentElement.classList.add("fx");
   if (window.SplitText) gsap.registerPlugin(window.SplitText);
   const $ = id => document.getElementById(id);
@@ -51,7 +29,6 @@ document.fonts?.load('900 80px "Big Shoulders"').then(() => {
     wrap.textContent = word.textContent;
     h1.replaceChild(wrap, word);
     chars = new window.SplitText(wrap, { type: "chars", aria: "auto" }).chars;
-    window.fidGroove(h1);
     const dot = h1.querySelector("span");
     if (dot) chars.push(dot);
     const zap = big => document.dispatchEvent(new CustomEvent("fid:flicker", { detail: { big } }));
