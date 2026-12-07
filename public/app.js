@@ -1251,7 +1251,7 @@ async function openFilm(id, img) {
   const front = f.poster ? `<img src="https://image.tmdb.org/t/p/w500${esc(f.poster)}" alt="Poster for ${esc(f.title)}">` : `<span class="noposter">${esc(f.title)}</span>`;
   box.querySelector(".fdp").innerHTML = `<button class="flip" type="button" aria-pressed="false" aria-label="Flip the poster for a fact about ${esc(f.title)}"><span class="flip-in"><span class="flip-front">${front}</span><span class="flip-back"><span class="fb-k">Did you know?</span><span class="fb-t"></span><span class="fb-n"></span><span class="fb-s">Tap to flip back</span></span></span></button><p class="flip-hint">Tap the poster to flip it</p>`;
   const card = box.querySelector(".flip");
-  if (f.by && !f.by_me) box.insertAdjacentHTML("beforeend", `<div class="fdisc">${discTag(f.by)}</div>`);
+  if (f.by) box.insertAdjacentHTML("beforeend", `<div class="fdisc">${discTag(f.by)}</div>`);
   card._facts = filmFacts(f); card._i = -1;
   box.querySelector(".fdt").innerHTML = `<h2>${esc(f.title)}</h2>${bits ? `<p class="fdm">${esc(bits)}</p>` : ""}${f.director ? `<p class="fdd">Directed by <b>${esc(f.director)}</b></p>` : ""}<p class="fdpop">${f.guessed ? `Guessed <b>${f.guessed.toLocaleString()}</b> time${f.guessed === 1 ? "" : "s"} on Fidelio${f.guessed_players > 1 ? ` by ${f.guessed_players.toLocaleString()} players` : ""}` : "Nobody's guessed this one yet"}</p>${stars || cert ? `<div class="fdb">${cert}${stars}</div>` : ""}<p class="fdo">${f.overview ? esc(f.overview) : "No summary available yet."}</p><p class="fds">Details from TMDB</p>`;
 }
