@@ -580,3 +580,18 @@ html.calm .flip-in { transition: none !important; }
 @keyframes ffspin { from { transform: scale(0) rotate(-200deg); } }
 @keyframes ffray { 0% { opacity: 1; transform: rotate(var(--a)) translateY(-6px) scaleY(.4); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-26px) scaleY(1.2); } }
 @media (prefers-reduced-motion: reduce) { .res .firstfind.go, .res .firstfind.go::after, .firstfind.go .ffstar, .firstfind.go .ffburst i { animation: none; } }
+
+/* Film discoverers */
+.lbstar { margin-left: 5px; color: #f2b84b; font-size: 13px; text-shadow: 0 0 6px rgba(255, 190, 80, .7); vertical-align: 1px; }
+.discbadge { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; margin-left: 8px; padding: 0; border: 0; background: none; cursor: pointer; vertical-align: middle; }
+.discbadge .dstar { position: absolute; inset: 0; display: grid; place-items: center; font-size: 34px; line-height: 1; color: #f2c25e; text-shadow: 0 0 10px rgba(255, 190, 80, .6), 0 1px 0 #8a4a12; transition: transform .15s; font-family: Arial, sans-serif; }
+.discbadge b { position: relative; z-index: 1; font: 700 11px/1 Inter, sans-serif; color: #3a1d06; margin-top: 3px; }
+.discbadge:hover .dstar, .discbadge[aria-expanded="true"] .dstar { transform: scale(1.12) rotate(-8deg); }
+.discpanel { margin: 12px 0 4px; padding: 12px; border-radius: 14px; border: 1px solid #8a6a2a; background: linear-gradient(180deg, rgba(242, 194, 94, .1), rgba(20, 12, 8, .9)); animation: iin .25s ease both; }
+.discpanel.hide { display: none; }
+.dhead { margin: 0 0 10px; font-size: 14px; }
+.dhead .dstar { color: #f2c25e; }
+.dlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.dposter { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; text-align: left; }
+.dposter img, .dposter > span { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; box-shadow: 0 0 0 2px #f2c25e, 0 4px 12px rgba(0, 0, 0, .5); background: #1a100a; display: grid; place-items: center; font-size: 11px; text-align: center; padding: 4px; }
+.dposter small { font-size: 11px; color: var(--mute); line-height: 1.25; }

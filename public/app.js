@@ -149,7 +149,7 @@ const row = p => {
   const m = MED[p.rank];
   const rk = m ? `<svg viewBox="0 0 24 28" style="--m:url(#${m[0]})" aria-label="Rank ${p.rank}"><use href="#medal"/><text x="12" y="21.4" text-anchor="middle" font-size="9.5" font-weight="800" font-family="Inter,sans-serif" fill="${["", "#5a3d00", "#353e48", "#4a2408"][p.rank]}">${p.rank}</text></svg>` : Number(p.rank).toLocaleString();
   const f = p.is_friend && !p.is_me;
-  return `<div class="row ${m ? "r" + p.rank : ""} ${f ? "fr" : ""}" data-rank="${p.rank}" data-name="${esc(p.username)}"><span class="rk">${rk}</span>${avHtml(p.avatar)}<span class="nm"><span class="${m ? "shine" : ""}" style="${m ? `--m:var(${m[1]})` : ""}">${esc(p.username)}${p.is_me ? " (you)" : ""}</span>${f ? `<span class="tag">Friend</span>` : ""}<small>${p.country ? esc(p.country) : p.is_me ? "Country hidden" : "&nbsp;"}</small></span><span class="sc">${p.score}</span></div>`;
+  return `<div class="row ${m ? "r" + p.rank : ""} ${f ? "fr" : ""}" data-rank="${p.rank}" data-name="${esc(p.username)}"><span class="rk">${rk}</span>${avHtml(p.avatar)}<span class="nm"><span class="${m ? "shine" : ""}" style="${m ? `--m:var(${m[1]})` : ""}">${esc(p.username)}${p.is_me ? " (you)" : ""}</span>${p.discoverer ? `<span class="lbstar" title="Has discovered a film first" aria-label="Film discoverer">★</span>` : ""}${f ? `<span class="tag">Friend</span>` : ""}<small>${p.country ? esc(p.country) : p.is_me ? "Country hidden" : "&nbsp;"}</small></span><span class="sc">${p.score}</span></div>`;
 };
 const renderMe = () => {
   const el = $("me");
@@ -1167,7 +1167,7 @@ async function openProfile(name) {
   } else {
     body = `<div class="lock"><p style="margin:0 0 12px">Become friends to see ${esc(p.username)}'s stats and leaderboard places.</p>${p.request_received ? `<button class="btn primary" data-pacc>Accept friend request</button>` : p.request_sent ? `<button class="btn" disabled>Request sent</button>` : `<button class="btn primary" data-padd>Send friend request</button>`}</div><p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report player</button></p><div id="repBox"></div>`;
   }
-  b.innerHTML = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div class="pfh">${p.is_me ? `<button type="button" class="pfavbtn" data-pfav aria-label="Change profile picture" title="Change profile picture" aria-expanded="false">${avHtml(p.avatar, "av lg")}<span class="pfedit" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></span></button>` : avHtml(p.avatar, "av lg")}<div><h2 class="pfname" style="margin:0">${esc(p.username)}${p.is_me ? " (you)" : ""}${typeof p.streak === "number" ? `<span class="streak pf ${streakIcon(p.streak).m ? "has-ms" : ""}" title="${p.streak} day streak. Best: ${p.best_streak} day${p.best_streak === 1 ? "" : "s"}">${streakIcon(p.streak).html}${p.streak}</span>` : ""}</h2>${typeof p.best_streak === "number" ? `<span class="pfbest">Best streak: ${p.best_streak} day${p.best_streak === 1 ? "" : "s"}</span>` : ""}<span style="color:var(--mute)">${esc(p.country || "Country hidden")}${p.is_friend ? ` · <span style="color:var(--blue);font-weight:600">Friend</span>` : ""}</span></div></div>${p.is_me ? `<div class="pfavpick hide" id="pfAvPick"><p class="note" style="margin:0 0 8px">Pick a new profile picture</p><div class="avs" id="pfAvs">${AVS.map((a, i) => `<button type="button" aria-pressed="${i === p.avatar}" data-pa="${i}" style="background:${a[1]}" aria-label="Avatar ${i + 1}"><svg><use href="#${a[0]}"/></svg></button>`).join("")}</div></div>` : ""}${body}<div class="mact"><button class="btn" data-close>Close</button></div>`;
+  b.innerHTML = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div class="pfh">${p.is_me ? `<button type="button" class="pfavbtn" data-pfav aria-label="Change profile picture" title="Change profile picture" aria-expanded="false">${avHtml(p.avatar, "av lg")}<span class="pfedit" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></span></button>` : avHtml(p.avatar, "av lg")}<div><h2 class="pfname" style="margin:0">${esc(p.username)}${p.is_me ? " (you)" : ""}${typeof p.streak === "number" ? `<span class="streak pf ${streakIcon(p.streak).m ? "has-ms" : ""}" title="${p.streak} day streak. Best: ${p.best_streak} day${p.best_streak === 1 ? "" : "s"}">${streakIcon(p.streak).html}${p.streak}</span>` : ""}${p.discovered ? `<button type="button" class="discbadge" data-disc aria-expanded="false" title="${p.discovered} film${p.discovered === 1 ? "" : "s"} discovered first. Tap to see them"><span class="dstar" aria-hidden="true">★</span><b>${p.discovered}</b></button>` : ""}</h2>${typeof p.best_streak === "number" ? `<span class="pfbest">Best streak: ${p.best_streak} day${p.best_streak === 1 ? "" : "s"}</span>` : ""}<span style="color:var(--mute)">${esc(p.country || "Country hidden")}${p.is_friend ? ` · <span style="color:var(--blue);font-weight:600">Friend</span>` : ""}</span></div></div>${p.discovered ? `<div class="discpanel hide" id="discPanel"></div>` : ""}${p.is_me ? `<div class="pfavpick hide" id="pfAvPick"><p class="note" style="margin:0 0 8px">Pick a new profile picture</p><div class="avs" id="pfAvs">${AVS.map((a, i) => `<button type="button" aria-pressed="${i === p.avatar}" data-pa="${i}" style="background:${a[1]}" aria-label="Avatar ${i + 1}"><svg><use href="#${a[0]}"/></svg></button>`).join("")}</div></div>` : ""}${body}<div class="mact"><button class="btn" data-close>Close</button></div>`;
   b.classList.toggle("wide", !!p.stats);
   closeAll(); $("pfOv").classList.remove("hide");
   if (p.is_friend && !p.is_me) showRecord(p.username, $("vsRec"));
@@ -1285,6 +1285,8 @@ $("pfBox").addEventListener("change", e => {
 $("pfBox").addEventListener("click", async e => {
   const t = e.target, n = $("pfBox").dataset.name;
   if (t.id === "fmore") { loadFilms(false); return; }
+  const dp = t.closest("[data-dfilm]");
+  if (dp) { openFilm(+dp.dataset.dfilm, dp.querySelector("img")); return; }
   const tile = t.closest(".poster");
   if (tile) { openFilm(+tile.dataset.film, tile.querySelector("img")); return; }
   if (t.closest("[data-close]")) { sfx.close(); closeAll(); return; }
@@ -1330,6 +1332,21 @@ $("pfBox").addEventListener("click", async e => {
         toast(`You're now ${r.username}`); sfx.correct();
         openProfile(r.username);
       } catch (x) { err.textContent = x.message; go.disabled = false; }
+      return;
+    }
+    const db = t.closest("[data-disc]");
+    if (db) {
+      const panel = $("discPanel"), open = panel.classList.toggle("hide") === false;
+      db.setAttribute("aria-expanded", open);
+      if (!open) { sfx.close(); return; }
+      sfx.firstFind();
+      if (!panel.dataset.loaded) {
+        panel.innerHTML = `<p class="note" style="margin:0">Loading…</p>`;
+        const list = await rpc("profile_discoveries", { p_username: n });
+        panel.dataset.loaded = "1";
+        panel.innerHTML = `<p class="dhead"><span class="dstar">★</span> ${esc(n)} was the first person ever to name ${list.length === 1 ? "this film" : `these ${list.length} films`}</p>
+          <div class="dlist">${list.map(f => `<button type="button" class="dposter" data-dfilm="${f.id}" title="${esc(f.title)}${f.year ? ` (${f.year})` : ""}">${f.poster ? `<img src="https://image.tmdb.org/t/p/w185${esc(f.poster)}" alt="${esc(f.title)}" loading="lazy">` : `<span>${esc(f.title)}</span>`}<small>${esc(f.title)}${f.year ? ` · ${f.year}` : ""}</small></button>`).join("")}</div>`;
+      }
       return;
     }
     const pv = t.closest("[data-pfav]");
