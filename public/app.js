@@ -864,9 +864,10 @@ function showFact() {
   local.set("facts", [...seen, i].slice(-Math.floor(all.length * .8)));
   el.innerHTML = `<b>Did you know?</b> ${esc(all[i])}`;
 }
-/* The steady electric buzz of the neon sign. Very quiet, only on the homepage. */
+/* The steady electric buzz of the neon sign. Quiet, only on the homepage. */
 const neonHum = (() => {
   let g = null, nodes = [];
+  const LEVEL = .0065; // how loud the buzz sits
   function on() {
     if (g || !AC || AC.state !== "running" || !soundOn) return;
     g = AC.createGain(); g.gain.value = 0; g.connect(FXG);
@@ -876,9 +877,9 @@ const neonHum = (() => {
       o.connect(og); og.connect(lp); o.start(); nodes.push(o);
     });
     // a slow, slight wobble so it sounds alive rather than like a test tone
-    const lfo = AC.createOscillator(), lg = AC.createGain(); lfo.frequency.value = .23; lg.gain.value = .0015;
+    const lfo = AC.createOscillator(), lg = AC.createGain(); lfo.frequency.value = .23; lg.gain.value = LEVEL * .35;
     lfo.connect(lg); lg.connect(g.gain); lfo.start(); nodes.push(lfo);
-    g.gain.setTargetAtTime(.004, AC.currentTime, .8);
+    g.gain.setTargetAtTime(LEVEL, AC.currentTime, .8);
   }
   function off() {
     if (!g) return;
@@ -892,8 +893,8 @@ const neonHum = (() => {
     blink(len) {
       if (!g) return;
       const t0 = AC.currentTime, steps = Math.max(2, Math.round(len / .06));
-      for (let i = 0; i < steps; i++) g.gain.setTargetAtTime(i % 2 ? .004 : .0003, t0 + i * (len / steps), .006);
-      g.gain.setTargetAtTime(.004, t0 + len, .03);
+      for (let i = 0; i < steps; i++) g.gain.setTargetAtTime(i % 2 ? LEVEL : LEVEL * .08, t0 + i * (len / steps), .006);
+      g.gain.setTargetAtTime(LEVEL, t0 + len, .03);
     },
   };
 })();
