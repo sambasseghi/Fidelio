@@ -595,3 +595,15 @@ html.calm .flip-in { transition: none !important; }
 .dposter { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; text-align: left; }
 .dposter img, .dposter > span { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; box-shadow: 0 0 0 2px #f2c25e, 0 4px 12px rgba(0, 0, 0, .5); background: #1a100a; display: grid; place-items: center; font-size: 11px; text-align: center; padding: 4px; }
 .dposter small { font-size: 11px; color: var(--mute); line-height: 1.25; }
+
+/* Discovered by tag in the bottom right of a poster */
+.disctag { position: absolute; right: 4px; bottom: 4px; z-index: 1; display: flex; align-items: center; gap: 3px; max-width: calc(100% - 8px); padding: 2px 5px 2px 3px; border-radius: 4px; background: rgba(18, 12, 8, .82); box-shadow: 0 1px 4px rgba(0, 0, 0, .5); pointer-events: none; transition: opacity .2s; }
+.disctag .famestar { flex: none; filter: none; }
+.disctag i { min-width: 0; font: italic 400 8.5px/1.2 Georgia, "Times New Roman", serif; color: #f3e6c8; text-align: right; }
+.disctag b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disctag b { font-weight: 700; color: #f2c25e; }
+.poster:hover .disctag, .poster:focus-visible .disctag, .poster.on .disctag { opacity: 0; }
+.flip-front .disctag { right: 7px; bottom: 7px; padding: 3px 7px 3px 4px; gap: 4px; }
+.flip-front .disctag .famestar { width: 14px; height: 14px; }
+.flip-front .disctag i { font-size: 11px; }
+.flip-front .disctag b { display: inline; }

@@ -1192,13 +1192,14 @@ async function openProfile(name) {
 /* Films guessed: a poster wall of every film the player has named, like a film diary. */
 const POSTER = "https://image.tmdb.org/t/p/w185";
 let filmsState = null;
+const discTag = name => `<span class="disctag" title="Discovered by ${esc(name)}">${fameStar(11)}<i>Discovered by: <b>${esc(name)}</b></i></span>`;
 const posterTile = f => {
   const meta = `${esc(f.title)}${f.year ? ` (${f.year})` : ""}`;
   const times = f.times > 1 ? `Guessed ${f.times} times` : "Guessed once";
   const art = f.poster
     ? `<img src="${POSTER}${esc(f.poster)}" alt="${meta}" loading="lazy" decoding="async">`
     : `<span class="noposter">${esc(f.title)}</span>`;
-  return `<figure class="poster" tabindex="0" data-film="${f.id}" title="${meta} · ${times}">${art}<figcaption><b>${esc(f.title)}</b>${f.year ? `<span>${f.year}</span>` : ""}<span>${times}</span></figcaption></figure>`;
+  return `<figure class="poster" tabindex="0" data-film="${f.id}" title="${meta} · ${times}">${art}${f.by ? discTag(f.by) : ""}<figcaption><b>${esc(f.title)}</b>${f.year ? `<span>${f.year}</span>` : ""}<span>${times}</span></figcaption></figure>`;
 };
 // Opening a poster: a bigger poster with what the film is about, its age rating and its average rating.
 // Facts for the back of the card. Big films have a hand written one; every film also gets
@@ -1248,7 +1249,7 @@ async function openFilm(id, img) {
   const cert = f.cert ? `<span class="fdc" title="Age rating">${esc(f.cert)}</span>` : "";
   // the poster is a card: tap it to flip it over and read a fact about the film
   const front = f.poster ? `<img src="https://image.tmdb.org/t/p/w500${esc(f.poster)}" alt="Poster for ${esc(f.title)}">` : `<span class="noposter">${esc(f.title)}</span>`;
-  box.querySelector(".fdp").innerHTML = `<button class="flip" type="button" aria-pressed="false" aria-label="Flip the poster for a fact about ${esc(f.title)}"><span class="flip-in"><span class="flip-front">${front}</span><span class="flip-back"><span class="fb-k">Did you know?</span><span class="fb-t"></span><span class="fb-n"></span><span class="fb-s">Tap to flip back</span></span></span></button><p class="flip-hint">Tap the poster to flip it</p>`;
+  box.querySelector(".fdp").innerHTML = `<button class="flip" type="button" aria-pressed="false" aria-label="Flip the poster for a fact about ${esc(f.title)}"><span class="flip-in"><span class="flip-front">${front}${f.by && !f.by_me ? discTag(f.by) : ""}</span><span class="flip-back"><span class="fb-k">Did you know?</span><span class="fb-t"></span><span class="fb-n"></span><span class="fb-s">Tap to flip back</span></span></span></button><p class="flip-hint">Tap the poster to flip it</p>`;
   const card = box.querySelector(".flip");
   card._facts = filmFacts(f); card._i = -1;
   box.querySelector(".fdt").innerHTML = `<h2>${esc(f.title)}</h2>${bits ? `<p class="fdm">${esc(bits)}</p>` : ""}${f.director ? `<p class="fdd">Directed by <b>${esc(f.director)}</b></p>` : ""}<p class="fdpop">${f.guessed ? `Guessed <b>${f.guessed.toLocaleString()}</b> time${f.guessed === 1 ? "" : "s"} on Fidelio${f.guessed_players > 1 ? ` by ${f.guessed_players.toLocaleString()} players` : ""}` : "Nobody's guessed this one yet"}</p>${stars || cert ? `<div class="fdb">${cert}${stars}</div>` : ""}<p class="fdo">${f.overview ? esc(f.overview) : "No summary available yet."}</p><p class="fds">Details from TMDB</p>`;
