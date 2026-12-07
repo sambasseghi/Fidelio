@@ -1421,6 +1421,7 @@ const VS_MODES = {
 const CATS = [
   ["Awards and box office", [["best_picture", "Best Picture winners"], ["billion", "Billion dollar box office"]]],
   ["Franchises", [["marvel", "Marvel"], ["dc", "DC"], ["franchise", "Franchise"], ["sequels", "Sequel"]]],
+  ["Style", [["foreign", "Foreign films"], ["bw", "Black and white"]]],
   ["Decades", [["classic", "Classics (before 1970)"], ["decade:1970", "1970s"], ["decade:1980", "1980s"], ["decade:1990", "1990s"], ["decade:2000", "2000s"], ["decade:2010", "2010s"], ["decade:2020", "2020s"]]],
   ["Genres", ["Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama", "Family", "Fantasy", "History", "Horror", "Music", "Mystery", "Romance", "Science Fiction", "Thriller", "War", "Western"].map(g => ["genre:" + g, g])],
 ];
