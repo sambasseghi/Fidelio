@@ -97,6 +97,27 @@ function streakIcon(n) {
   const ic = milestoneIcon(m);
   return { html: `<svg class="flame ms" viewBox="0 0 24 24" width="16" height="16" style="color:${ic.col}" aria-hidden="true">${ic.svg}</svg>`, m };
 }
+// The streak going up: the flame flares and the old number rolls up out of sight as the new one rolls in.
+const streakRoll = (n, icon) => `<span class="sgrow"><span class="sfire">${icon.replace(/width="16" height="16"/, 'width="30" height="30"')}</span><span class="sroll"><span class="sold">${Math.max(0, n - 1)}</span><span class="snew">${n}</span></span></span>`;
+// A streak that ended since the player was last here: shown once, the next time they open the site.
+function checkStreakLoss() {
+  if (!me) return;
+  const key = `streak_seen_${me.username}`, seen = +local.get(key, 0) || 0;
+  local.set(key, me.streak || 0);
+  if (!(seen > 0 && !me.streak)) return;
+  const ov = document.createElement("div");
+  ov.className = "ov slost-ov";
+  ov.innerHTML = `<div class="modal slost" role="dialog" aria-label="Streak ended"><div class="slfire">${FLAME.replace(/width="16" height="16"/, 'width="64" height="64"')}<span class="smoke"></span><span class="smoke s2"></span></div>
+    <div class="slnum" aria-hidden="true">${seen}</div><h2>Your streak went out</h2><p>Your ${seen} day streak ended. Play a full game today to start a new one.</p>
+    <div class="mact"><button class="btn primary" data-slok>Start a new streak</button></div></div>`;
+  document.body.appendChild(ov);
+  const num = ov.querySelector(".slnum");
+  setTimeout(() => sfx.streakLost(), 300);
+  const steps = Math.min(seen, 20), t0 = performance.now(), dur = 1200;
+  const tick = now => { const k = Math.min(1, (now - t0 - 400) / dur); if (k >= 0) num.textContent = Math.round(seen * (1 - k)); if (k < 1) requestAnimationFrame(tick); else num.classList.add("zero"); };
+  if (steps) requestAnimationFrame(tick);
+  ov.addEventListener("click", e => { if (e.target === ov || e.target.closest("[data-slok]")) { sfx.home(); ov.remove(); } });
+}
 const streakPill = () => me && me.streak > 0
   ? `<span class="streak ${me.played_today ? "" : "risk"} ${streakIcon(me.streak).m ? "has-ms" : ""}" title="${me.played_today ? `${me.streak} day streak. You've played today.` : `${me.streak} day streak. Play a full game today to keep it.`}">${streakIcon(me.streak).html}${me.streak}</span>` : "";
 const renderHdr = () => {
@@ -375,6 +396,22 @@ const sfx = {
     const ctx = audio(); if (!ctx) return;
     [0, .045, .085].forEach((at, i) => noise(ctx, { at, dur: .025, gain: .09 - i * .02, freq: 2200 - i * 300, q: 3 }));
     tone(ctx, { f: 420, f2: 300, at: .01, dur: .09, gain: .06, type: "triangle", attack: .002 });
+  },
+  // Streak up: a flame catching with a soft whoosh, then two bright rising notes.
+  streakUp() {
+    const ctx = audio(); if (!ctx) return;
+    noise(ctx, { at: 0, dur: .35, gain: .1, freq: 500, sweep: 2600, q: .9 });
+    tone(ctx, { f: 220, f2: 330, at: 0, dur: .3, gain: .04, type: "triangle", attack: .08 });
+    tone(ctx, { f: 784, at: .3, dur: .18, gain: .06, attack: .005 });
+    tone(ctx, { f: 1174.66, at: .42, dur: .34, gain: .06, attack: .005 });
+    tone(ctx, { f: 2349.3, at: .42, dur: .2, gain: .012, attack: .005 });
+  },
+  // Streak lost: the flame fizzling out, then two low falling notes.
+  streakLost() {
+    const ctx = audio(); if (!ctx) return;
+    noise(ctx, { at: 0, dur: .6, gain: .1, freq: 2200, sweep: 300, q: .8 });
+    tone(ctx, { f: 392, at: .45, dur: .4, gain: .05, type: "triangle", attack: .02 });
+    tone(ctx, { f: 293.66, f2: 261.63, at: .8, dur: .7, gain: .05, type: "triangle", attack: .02 });
   },
   // Profile: a spotlight switching on, a heavy click then a warm rising shimmer as the light finds you.
   profile() {
@@ -701,7 +738,7 @@ async function finish(timeUp) {
   // daily streak
   const se = $("endStreak");
   if (r.saved && typeof r.streak === "number") {
-    if (me) { me.streak = r.streak; me.best_streak = r.best_streak; if (r.full) me.played_today = true; renderHdr(); }
+    if (me) { me.streak = r.streak; me.best_streak = r.best_streak; if (r.full) me.played_today = true; renderHdr(); local.set(`streak_seen_${me.username}`, r.streak); }
     const si = streakIcon(r.streak), hit = r.streak_up && isMilestone(r.streak);
     se.innerHTML = hit
       ? `<span class="msbig">${si.html.replace('width="16" height="16"', 'width="34" height="34"')}</span><b>${r.streak % 365 === 0 ? `${r.streak / 365} year streak!` : `${r.streak} day milestone!`}</b> You've unlocked a new streak icon.`
@@ -709,7 +746,12 @@ async function finish(timeUp) {
       ? `${si.html}<b>${r.streak} day streak!</b> ${r.streak === 1 ? "Come back tomorrow to make it 2." : r.streak >= r.best_streak && r.streak > 1 ? "Your best yet." : "See you tomorrow."}`
       : r.full ? `${si.html}${r.streak} day streak. Today's already counted.`
       : `${si.html}Games ended early don't count towards your streak.${r.streak ? ` You're on ${r.streak} day${r.streak === 1 ? "" : "s"}.` : ""}`;
+    if (r.streak_up && !hit) { const old = se.querySelector(".flame"); if (old) old.remove(); se.insertAdjacentHTML("afterbegin", streakRoll(r.streak, si.html)); }
     se.classList.remove("hide"); se.classList.toggle("up", !!r.streak_up); se.classList.toggle("ms", hit);
+    if (r.streak_up) {
+      setTimeout(() => sfx.streakUp(), 350);
+      const pill = document.querySelector("#hdr .streak"); if (pill) { pill.classList.remove("bump"); void pill.offsetWidth; pill.classList.add("bump"); }
+    }
     if (hit && !pb) setTimeout(() => { sfx.best(); confetti(); }, 450);
   } else se.classList.add("hide");
   renderCta();
@@ -1381,6 +1423,7 @@ async function afterSignIn() {
   try { me = await rpc("my_profile"); } catch (e) { me = null; }
   if (me && me.banned) { toast("This account has been suspended."); }
   refreshAll();
+  setTimeout(checkStreakLoss, 900);
   if (me) { await claimPending(); if (!$("end").classList.contains("hide")) renderCta(); }
 }
 function refreshAll() { renderHdr(); loadBoard(); loadFriends(); pollDuels(); if (pending && !$("end").classList.contains("hide")) renderCta(); }
