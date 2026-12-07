@@ -436,7 +436,11 @@ const fkey = t => String(t || "").toLowerCase().replace(/[ßæøœłđþðı]/g,
   .replace(/\biv\b/g, "4").replace(/\btwo\b/g, "2").replace(/\bthree\b/g, "3")
   .replace(/\bfour\b/g, "4").replace(/\bfive\b/g, "5").replace(/\bsix\b/g, "6").replace(/\bseven\b/g, "7").replace(/\beight\b/g, "8").replace(/\bnine\b/g, "9")
   .replace(/\b(chapter|vol|volume|episode)\s+(?=[0-9])/g, " ").replace(/\s+/g, " ").trim().replace(/^(the|a|an) /, "").replace(/ /g, "");
-let FIDX = null, FTITLE = null, indexLoading = null;
+let FIDX = null, FTITLE = null, FALT = null, FYEAR = null, indexLoading = null;
+// Films that share a name, like Superman from 2025 and from 1978: typing the name again counts the next one.
+const useIndex = c => { FTITLE = new Map(c.films); FIDX = new Map(c.keys.map(([k, id, w]) => [k, [id, w]])); FALT = new Map(c.alts || []); FYEAR = new Map(c.years || []); };
+const filmsFor = key => { const e = FIDX && FIDX.get(key); if (!e) return null; const a = FALT && FALT.get(key); return a ? [e[0], ...a.filter(x => x !== e[0])] : [e[0]]; };
+const filmLabel = id => (FTITLE.get(id) || "") + (FYEAR && FYEAR.has(id) ? ` ${FYEAR.get(id)}` : "");
 // The film list is a few megabytes, so it's kept in IndexedDB, which has plenty of room.
 const idb = (() => {
   let dbp = null;
@@ -459,7 +463,7 @@ async function refreshIndex() {
     const v = await rpc("film_index_version"), c = await idb.get("films");
     if (c && c.v === v) return;
     const n = await rpc("film_index");
-    FTITLE = new Map(n.films); FIDX = new Map(n.keys.map(([k, id, w]) => [k, [id, w]]));
+    useIndex(n);
     idb.set("films", n);
   } catch (e) {}
 }
@@ -467,7 +471,7 @@ function loadIndex() {
   if (!configured) return Promise.resolve();
   if (indexLoading && FIDX) { refreshIndex(); return indexLoading; }
   return indexLoading ||= (async () => {
-    const use = c => { FTITLE = new Map(c.films); FIDX = new Map(c.keys.map(([k, id, w]) => [k, [id, w]])); };
+    const use = useIndex;
     let c = await idb.get("films");
     try { localStorage.removeItem("fid_films"); } catch (e) {}
     // use the saved copy straight away so answers are instant from the first keypress
@@ -550,7 +554,7 @@ async function showPoster(title, id) {
 function showResult(v, r, g, id) {
   const fb = $("fb");
   if (r.status === "ok") {
-    fb.textContent = v.trim().toLowerCase() === r.title.toLowerCase() ? `✓ ${r.title}` : `✓ Counted as ${r.title}`;
+    fb.textContent = fkey(v) === fkey(r.base || r.title) ? `✓ ${r.title}` : `✓ Counted as ${r.title}`;
     fb.className = "fb ok";
     sfx.correct();
     const c = document.createElement("span"); c.className = "chip"; c.textContent = r.title; $("chips").prepend(c);
@@ -565,7 +569,13 @@ async function guess(v, g) {
   if (g.over) return;
   try {
     const r = await rpc("submit_guess", { p_game: g.id, p_guess: v });
-    if ((r.status === "ok" || r.status === "dup") && FIDX) { const e = FIDX.get(fkey(r.title)); if (e) g.local.add(e[0]); }
+    if ((r.status === "ok" || r.status === "dup") && FIDX) {
+      const ids = filmsFor(fkey(r.title));
+      if (ids) {
+        const id = ids.find(x => FTITLE.get(x) === r.title && (!FYEAR.has(x) || FYEAR.get(x) === r.year)) || ids[0];
+        g.local.add(id); r.base = r.title; r.title = filmLabel(id) || r.title;
+      }
+    }
     if (r.status === "dup" && !$("gIn").value) $("gIn").value = v;
     showResult(v, r, g);
   }
@@ -592,11 +602,11 @@ async function autoCheck(v, force) {
 function accept(v, id, g) {
   if (g.over) return;
   $("gIn").value = "";
-  const title = FTITLE.get(id) || v.trim();
+  const title = filmLabel(id) || v.trim(), base = FTITLE.get(id) || title;
   if (g.local.has(id)) { showResult(v, { status: "dup", title }, g); return; }
   g.local.add(id);
   g.count++;
-  showResult(v, { status: "ok", title, count: g.count }, g, id);
+  showResult(v, { status: "ok", title, base, count: g.count }, g, id);
   const chip = $("chips").firstElementChild;
   const undo = () => { g.local.delete(id); g.count = Math.max(0, g.count - 1); if (chip) chip.remove(); $("cnt").textContent = g.count; };
   // Send it to the server, trying again if the connection drops. The count on screen
@@ -623,9 +633,9 @@ $("gIn").addEventListener("input", () => {
   if (!FIDX) { autoT = setTimeout(() => autoCheck(v, false), 150); return; }
   const e = FIDX.get(fkey(v));
   if (!e) return;
-  const [id, wait] = e;
-  // already got this one, so they're probably typing a sequel: leave the box alone
-  if (g.local.has(id)) return;
+  const wait = e[1], id = filmsFor(fkey(v)).find(x => !g.local.has(x));
+  // already got every film with this name, so they're probably typing a sequel: leave the box alone
+  if (id == null) return;
   // a well known longer title starts the same way, like Alien and Aliens, so give them a moment
   if (wait) autoT = setTimeout(() => { if ($("gIn").value === v && !g.local.has(id)) accept(v, id, g); }, 650);
   else accept(v, id, g);
@@ -637,8 +647,8 @@ $("gForm").onsubmit = e => {
   if (!v.trim() || !game || game.over) return;
   const g = game;
   // already found: say so, but leave what they typed in the box
-  const known = FIDX && FIDX.get(fkey(v));
-  if (known && g.local.has(known[0])) { showResult(v, { status: "dup", title: FTITLE.get(known[0]) || v.trim() }, g); return; }
+  const known = FIDX && filmsFor(fkey(v));
+  if (known && known.every(x => g.local.has(x))) { showResult(v, { status: "dup", title: FTITLE.get(known[0]) || v.trim() }, g); return; }
   $("gIn").value = "";
   queue = queue.then(() => guess(v, g));
 };
@@ -1603,7 +1613,7 @@ let room = null;
 async function openRoom(id, quiet) {
   if (room && room.id === id) return;
   closeAll();
-  room = { id, st: null, off: 0, named: new Set(), busy: false, tick: 0, poll: 0, lastLog: 0, lastTurn: null, beat: null, ended: false, phase: null };
+  room = { id, st: null, off: 0, named: new Map(), busy: false, tick: 0, poll: 0, lastLog: 0, lastTurn: null, beat: null, ended: false, phase: null };
   local.set("room", id);
   const ok = await roomSync(true);
   if (!ok) { room = null; local.set("room", null); if (!quiet) toast("That room has closed"); return; }
@@ -1701,7 +1711,7 @@ function renderMine() {
   const s = room.st;
   $("dScore").innerHTML = `<b>${(s.mine || []).length}</b><span>${s.teams ? "team films" : "your films"}</span>`;
   $("dChips").innerHTML = (s.mine || []).slice().reverse().map(x => `<span class="chip">${esc(x)}</span>`).join("");
-  (s.mine || []).forEach(x => room.named.add(fkey(x)));
+  room.named = new Map(); (s.mine || []).forEach(x => room.named.set(fkey(x), (room.named.get(fkey(x)) || 0) + 1));
 }
 function renderLog() {
   const s = room.st, log = s.log || [], byId = Object.fromEntries(s.players.map(p => [p.id, p]));
@@ -1711,7 +1721,7 @@ function renderLog() {
     const fresh = log.length > room.lastLog && room.lastLog > 0 && log[log.length - 1].p !== s.me;
     room.lastLog = log.length;
     $("dChips").innerHTML = log.slice().reverse().map(x => { const p = byId[x.p] || {}; return `<span class="chip pc" style="--pc:${seatCol(p)}" title="${esc(p.name || "")}">${esc(x.t)}</span>`; }).join("");
-    log.forEach(x => room.named.add(fkey(x.t)));
+    room.named = new Map(); log.forEach(x => room.named.set(fkey(x.t), (room.named.get(fkey(x.t)) || 0) + 1));
     if (fresh) sfx.correct();
   }
 }
@@ -1752,7 +1762,7 @@ async function roomSend(v, film) {
   if (r.status === "ok") {
     if ($("dIn").value === v) $("dIn").value = "";
     fb.textContent = `✓ ${r.title}`; fb.className = "fb ok"; sfx.correct();
-    d.named.add(fkey(r.title));
+    d.named.set(fkey(r.title), (d.named.get(fkey(r.title)) || 0) + 1);
     if (d.st.mode === "race") { d.st.mine = [...(d.st.mine || []), r.title]; renderMine(); }
     roomSync();
   } else if (r.status === "dup") { fb.textContent = `You already named ${r.title}`; fb.className = "fb dup"; sfx.dup(); }
@@ -1769,9 +1779,10 @@ $("dIn").addEventListener("input", () => {
   if (!d || !d.st || !v.trim() || !FIDX || d.phase !== "play") return;
   if (d.st.mode === "turns" && d.st.turn !== d.st.me) return;
   const e = FIDX.get(fkey(v)); if (!e) return;
-  const [id, wait] = e, title = FTITLE.get(id) || v;
-  if (d.named.has(fkey(title))) return; // already named: they may be typing a sequel
-  if (d.st.category !== "any" && (!d.cat || !d.cat.has(id))) return; // not in the category: Enter still checks it
+  let ids = filmsFor(fkey(v));
+  if (d.st.category !== "any") ids = d.cat ? ids.filter(x => d.cat.has(x)) : []; // not in the category: Enter still checks it
+  const done = d.named.get(fkey(FTITLE.get(e[0]) || v)) || 0, id = ids[done], wait = e[1];
+  if (id == null) return; // already named every film with this name: they may be typing a sequel
   if (wait) dAutoT = setTimeout(() => { if ($("dIn").value === v) roomSend(v, id); }, 650);
   else roomSend(v, id);
 });
