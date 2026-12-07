@@ -376,6 +376,17 @@ const sfx = {
     [0, .045, .085].forEach((at, i) => noise(ctx, { at, dur: .025, gain: .09 - i * .02, freq: 2200 - i * 300, q: 3 }));
     tone(ctx, { f: 420, f2: 300, at: .01, dur: .09, gain: .06, type: "triangle", attack: .002 });
   },
+  // Friends: two soft knocks on a door, then a warm little two note hello.
+  friends() {
+    const ctx = audio(); if (!ctx) return;
+    [0, .11].forEach(at => {
+      noise(ctx, { at, dur: .05, gain: .16, freq: 520, sweep: 380, q: 2.5 });
+      tone(ctx, { f: 180, f2: 120, at, dur: .07, gain: .08, type: "triangle", attack: .002 });
+    });
+    tone(ctx, { f: 659.25, at: .26, dur: .22, gain: .06, attack: .006 });
+    tone(ctx, { f: 830.61, at: .36, dur: .32, gain: .06, attack: .006 });
+    tone(ctx, { f: 1661.22, at: .36, dur: .2, gain: .012, attack: .006 });
+  },
   // Join: a turnstile clicking round and a small bright bell, like walking into the cinema.
   join() {
     const ctx = audio(); if (!ctx) return;
@@ -1010,7 +1021,7 @@ function renderFr() {
     } catch (err) { m.style.color = "var(--red)"; m.textContent = err.message; }
   };
 }
-async function openFr() { closeAll(); renderFr(); $("frOv").classList.remove("hide"); await loadFriends(); const f = $("fIn"); if (f) f.focus(); }
+async function openFr() { sfx.friends(); closeAll(); renderFr(); $("frOv").classList.remove("hide"); await loadFriends(); const f = $("fIn"); if (f) f.focus(); }
 $("frBox").addEventListener("click", async e => {
   const t = e.target;
   if (t.closest("[data-close]")) { closeAll(); return; }
