@@ -1419,14 +1419,21 @@ const VS_MODES = {
 };
 // Room categories: only films in the category count.
 const CATS = [
-  ["any", "Any film"],
-  ["best_picture", "Best Picture Oscar winners"],
+  ["Awards and box office", [["best_picture", "Best Picture winners"], ["billion", "Billion dollar box office"]]],
   ["Franchises", [["marvel", "Marvel"], ["dc", "DC"], ["franchise", "Franchise"], ["sequels", "Sequel"]]],
-  ["billion", "Billion dollar box office"],
   ["Decades", [["classic", "Classics (before 1970)"], ["decade:1970", "1970s"], ["decade:1980", "1980s"], ["decade:1990", "1990s"], ["decade:2000", "2000s"], ["decade:2010", "2010s"], ["decade:2020", "2020s"]]],
   ["Genres", ["Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama", "Family", "Fantasy", "History", "Horror", "Music", "Mystery", "Romance", "Science Fiction", "Thriller", "War", "Western"].map(g => ["genre:" + g, g])],
 ];
-const catName = c => { for (const [k, v] of CATS) { if (Array.isArray(v)) { const f = v.find(x => x[0] === c); if (f) return f[1]; } else if (k === c) return v; } return "Any film"; };
+const CAT_LABEL = Object.fromEntries(CATS.flatMap(([, v]) => v));
+const catGroup = c => ["marvel", "dc", "franchise", "sequels"].includes(c) ? "franchise" : c === "classic" || c.startsWith("decade:") ? "era" : c.startsWith("genre:") ? "genre" : c;
+const catList = c => !c || c === "any" ? [] : c.split(",");
+// "Horror or Comedy · 1980s": the same kind joined by or, different kinds all apply
+const catName = c => {
+  const list = catList(c); if (!list.length) return "Any film";
+  const groups = {}; list.forEach(x => (groups[catGroup(x)] = groups[catGroup(x)] || []).push(CAT_LABEL[x] || x));
+  return Object.values(groups).map(g => g.join(" or ")).join(" · ");
+};
+const catOnly = c => catList(c).length > 1 ? `Only films that match ${catName(c)} count.` : `Only ${catName(c)} films count.`;
 const SEAT_COLS = ["#ffd98a", "#ff8a6a", "#8fd3ff", "#b6f08a", "#e3a6ff", "#ffb35c"];
 const TEAM_COLS = ["#ffc24a", "#5fd0d6"];
 const teamOk = s => { const a = s.players.filter(p => p.team === 1).length, b = s.players.filter(p => p.team === 2).length; return s.players.length >= 3 && a >= 1 && b >= 1 && a <= 3 && b <= 3; };
@@ -1478,10 +1485,10 @@ function renderFriendsPlay() {
     <div class="vstimes vsrounds">${[1, 2, 3].map(x => `<button type="button" data-imps="${x}" aria-pressed="${x === vsPick.imposters}">${x}</button>`).join("")}</div>
     <p class="note" style="margin:6px 0 0">${["", "Needs 3 or more players.", "Needs 4 or more players.", "Needs 6 players."][vsPick.imposters]}</p>` : ""}
     <h3>${m === "imposter" ? "Films from" : "Category"}</h3>
-    <select id="vsCat" class="vscat" aria-label="Category">${CATS.map(([k, v]) => Array.isArray(v)
-      ? `<optgroup label="${k}">${v.map(([a, b]) => `<option value="${a}" ${a === vsPick.cat ? "selected" : ""}>${b}</option>`).join("")}</optgroup>`
-      : `<option value="${k}" ${k === vsPick.cat ? "selected" : ""}>${v}</option>`).join("")}</select>
-    <p class="note" style="margin:6px 0 0">${m === "imposter" ? (vsPick.cat === "any" ? "The secret film is picked from well known films." : `The secret film is one of the ${esc(catName(vsPick.cat))} films.`) : vsPick.cat === "any" ? "Every film counts." : `Only ${esc(catName(vsPick.cat))} films count.`}</p>
+    <details class="vscats" ${vsPick.catsOpen ? "open" : ""}><summary><span>${esc(catName(vsPick.cat))}</span><small>${catList(vsPick.cat).length ? `${catList(vsPick.cat).length} picked` : "Pick as many as you like"}</small></summary>
+      <div class="vscatbody"><button type="button" class="vschip any" data-cat="any" aria-pressed="${vsPick.cat === "any"}">Any film</button>
+      ${CATS.map(([k, v]) => `<h4>${k}</h4><div class="vschips">${v.map(([a, b]) => `<button type="button" class="vschip" data-cat="${a}" aria-pressed="${catList(vsPick.cat).includes(a)}">${b}</button>`).join("")}</div>`).join("")}</div></details>
+    <p class="note" style="margin:6px 0 0">${m === "imposter" ? (vsPick.cat === "any" ? "The secret film is picked from well known films." : `The secret film will match ${esc(catName(vsPick.cat))}.`) : vsPick.cat === "any" ? "Every film counts." : esc(catOnly(vsPick.cat))}</p>
     ${nameRow}
     <p class="vserr" id="vsErr"></p>
     <div class="mact"><button class="btn" data-close>Cancel</button><button class="btn primary" id="vsCreate">${vsPick.invite ? `Create room and invite ${esc(vsPick.invite)}` : "Create room"}</button></div>`;
@@ -1503,6 +1510,14 @@ $("vsOv").addEventListener("click", async e => {
   const tb = t.closest("[data-tab]"); if (tb) { sfx.flap(); vsPick.tab = tb.dataset.tab; renderFriendsPlay(); return; }
   const md = t.closest("[data-mode]"); if (md) { sfx.ticket(); vsPick.mode = md.dataset.mode; renderFriendsPlay(); return; }
   const tm = t.closest("[data-teams]"); if (tm) { sfx.ticket(); vsPick.teams = tm.dataset.teams === "1"; renderFriendsPlay(); return; }
+  const cc = t.closest("[data-cat]"); if (cc) {
+    sfx.ticket();
+    const k = cc.dataset.cat, list = catList(vsPick.cat);
+    const next = k === "any" ? [] : list.includes(k) ? list.filter(x => x !== k) : [...list, k];
+    vsPick.cat = next.length ? next.join(",") : "any"; vsPick.catsOpen = true;
+    const sc = $("vsBox") && $("vsBox").scrollTop; renderFriendsPlay(); if ($("vsBox") && sc != null) $("vsBox").scrollTop = sc;
+    return;
+  }
   const ic = t.closest("[data-imps]"); if (ic) { sfx.ticket(); vsPick.imposters = +ic.dataset.imps; renderFriendsPlay(); return; }
   const rd = t.closest("[data-rounds]"); if (rd) { sfx.ticket(); vsPick.rounds = +rd.dataset.rounds; renderFriendsPlay(); return; }
   const sc = t.closest("[data-sec]"); if (sc) { sfx.ticket(); vsPick[vsPick.mode] = +sc.dataset.sec; renderFriendsPlay(); return; }
@@ -1527,7 +1542,7 @@ $("vsOv").addEventListener("click", async e => {
     } catch (x) { $("vsErr").textContent = x.message; t.disabled = false; }
   }
 });
-$("vsOv").addEventListener("change", e => { if (e.target.id === "vsCat") { vsPick.cat = e.target.value; sfx.ticket(); renderFriendsPlay(); } });
+$("vsOv").addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("vscats")) vsPick.catsOpen = e.target.open; }, true);
 $("vsOv").addEventListener("input", e => {
   const m = vsPick.mode;
   if (e.target.id === "vsCode") { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); vsPick.code = e.target.value; return; }
@@ -1662,7 +1677,7 @@ function renderRoomHead() {
   const s = room.st;
   $("dHead").innerHTML = `<div class="dplayers">${s.players.map(p => `<div class="dp ${p.out ? "out" : ""} ${s.mode === "turns" && s.turn === p.id ? "turn" : ""}" style="--pc:${seatCol(p)}">${avHtml(p.avatar)}<b>${p.id === s.me ? "You" : esc(p.name)}</b><span>${p.out ? (p.left ? "Left" : "Out") : p.count == null ? "?" : p.count}</span></div>`).join("")}</div>
     <div class="dvs"><span>${VS_MODES[s.mode].name}</span><small>${modeSub(s)}</small></div>${s.teams ? teamBar(s) : ""}`;
-  $("dNote").textContent = (s.category !== "any" ? `Only ${catName(s.category)} films count. ` : "") + (s.teams
+  $("dNote").textContent = (s.category !== "any" ? catOnly(s.category) + " " : "") + (s.teams
     ? (s.mode === "race" ? "Your team shares one list. The other team's films stay hidden until the end." : "Turns swap between the teams. A team is out when all its players are out.")
     : s.mode === "turns" ? "Everyone can see the films named. You can't name one that's already been named." : "Everyone else's films stay hidden until the end.");
 }
@@ -1732,7 +1747,7 @@ async function roomSend(v, film) {
   else if (r.status === "taken") { fb.textContent = r.mine ? `You already named ${r.title}` : `${r.by} already named ${r.title}`; fb.className = "fb no"; sfx.wrong(); }
   else if (r.status === "none") { fb.textContent = `"${v.trim()}" isn't on our film list`; fb.className = "fb no"; sfx.wrong(); $("dIn").value = ""; }
   else if (r.status === "teamdup") { fb.textContent = `${r.by} already named ${r.title} for your team`; fb.className = "fb dup"; sfx.dup(); $("dIn").value = ""; }
-  else if (r.status === "notcat") { fb.textContent = `${r.title} isn't one of the ${catName(d.st.category)} films`; fb.className = "fb no"; sfx.wrong(); $("dIn").value = ""; }
+  else if (r.status === "notcat") { fb.textContent = catList(d.st.category).length > 1 ? `${r.title} doesn't match ${catName(d.st.category)}` : `${r.title} isn't one of the ${catName(d.st.category)} films`; fb.className = "fb no"; sfx.wrong(); $("dIn").value = ""; }
   else if (r.status === "over" || r.status === "out") roomSync();
 }
 let dAutoT = 0;
