@@ -397,6 +397,16 @@ const sfx = {
     [0, .045, .085].forEach((at, i) => noise(ctx, { at, dur: .025, gain: .09 - i * .02, freq: 2200 - i * 300, q: 3 }));
     tone(ctx, { f: 420, f2: 300, at: .01, dur: .09, gain: .06, type: "triangle", attack: .002 });
   },
+  // First discovery: a bright sparkling run up the scale, a glassy bell on top and a soft shimmer tail.
+  firstFind() {
+    const ctx = audio(); if (!ctx) return;
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => tone(ctx, { f, at: i * .055, dur: .22, gain: .045, attack: .004 }));
+    tone(ctx, { f: 2093, at: .3, dur: .9, gain: .05, attack: .003 });
+    tone(ctx, { f: 3136, at: .3, dur: .6, gain: .018, attack: .003 });
+    tone(ctx, { f: 1567.98, at: .34, dur: .8, gain: .03, type: "triangle", attack: .01 });
+    noise(ctx, { at: .28, dur: .7, gain: .035, freq: 7000, sweep: 9000, q: .6 });
+    [2637, 3520, 2793.8, 3951].forEach((f, i) => tone(ctx, { f, at: .5 + i * .07, dur: .12, gain: .012, attack: .002 }));
+  },
   // Close: a light clapperboard tap, a short wooden clack with a soft low thud under it.
   close() {
     const ctx = audio(); if (!ctx) return;
@@ -731,6 +741,7 @@ async function finish(timeUp) {
   showFact();
   $("endChips").innerHTML = r.films && r.films.length ? r.films.map(t => `<span class="chip">${esc(t)}</span>`).join("") : `<span class="note">No films this time.</span>`;
   showNewFilms(g, r);
+  showFirstFinds(g, r);
   $("breakCard").classList.toggle("hide", played < 45 * 60000);
   if (!me && r.score > 0) local.set("pending", { id: g.id, at: Date.now() });
   // new personal best: the server knows for accounts, guests are tracked in this browser
@@ -782,6 +793,25 @@ async function showNewFilms(g, r) {
   if (!titles || !titles.length || first || pending.id !== g.id) return;
   const set = new Set(titles.map(t => t.toLowerCase()));
   document.querySelectorAll("#endChips .chip").forEach(c => { if (set.has(c.textContent.toLowerCase())) { c.classList.add("new"); c.title = "First time you've named this film"; } });
+}
+// Films nobody had ever named before this game: the player discovered them first.
+async function showFirstFinds(g, r) {
+  const el = $("endFirst"); el.classList.add("hide");
+  if (!r.films || !r.films.length) return;
+  let list;
+  try { list = await rpc("game_first_finds", { p_game: g.id }); } catch (e) { return; }
+  if (!list || !list.length || pending.id !== g.id) return;
+  const titles = list.map(f => f.title), set = new Set(titles.map(t => t.toLowerCase()));
+  document.querySelectorAll("#endChips .chip").forEach(c => { if (set.has(c.textContent.toLowerCase())) { c.classList.add("first"); c.title = "Nobody had named this film before you"; } });
+  const n = titles.length, show = titles.slice(0, 3).map(t => `<b>${esc(t)}</b>`);
+  const names = n === 1 ? show[0] : n <= 3 ? `${show.slice(0, -1).join(", ")} and ${show[show.length - 1]}` : `${show.join(", ")} and ${n - 3} more`;
+  el.innerHTML = `<span class="ffburst" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i style="--a:${i * 36}deg"></i>`).join("")}<span class="ffstar">★</span></span>
+    <span class="fftext"><small>First discovery</small>You're the first person ever to name ${names}!</span>`;
+  setTimeout(() => {
+    if (pending.id !== g.id) return;
+    el.classList.remove("hide"); el.classList.remove("go"); void el.offsetWidth; el.classList.add("go");
+    sfx.firstFind();
+  }, 1100);
 }
 // Confetti from both sides of the screen in cinema colours. Skipped when animations are reduced.
 function confetti() {
