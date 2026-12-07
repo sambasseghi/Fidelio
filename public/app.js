@@ -397,6 +397,13 @@ const sfx = {
     [0, .045, .085].forEach((at, i) => noise(ctx, { at, dur: .025, gain: .09 - i * .02, freq: 2200 - i * 300, q: 3 }));
     tone(ctx, { f: 420, f2: 300, at: .01, dur: .09, gain: .06, type: "triangle", attack: .002 });
   },
+  // Close: a soft curtain swish drawing shut, with a gentle low tap as it meets.
+  close() {
+    const ctx = audio(); if (!ctx) return;
+    noise(ctx, { at: 0, dur: .2, gain: .08, freq: 1800, sweep: 600, q: .7 });
+    tone(ctx, { f: 520, f2: 330, at: .02, dur: .16, gain: .03, type: "sine", attack: .01 });
+    tone(ctx, { f: 160, f2: 120, at: .17, dur: .08, gain: .06, type: "triangle", attack: .002 });
+  },
   // Streak up: a flame catching with a soft whoosh, then two bright rising notes.
   streakUp() {
     const ctx = audio(); if (!ctx) return;
@@ -986,7 +993,7 @@ function openSettings() {
     <div class="mact"><button class="btn" id="sReset">Reset to default</button><button class="btn primary" data-close>Done</button></div>`;
   $("setOv").classList.remove("hide");
 }
-$("setOv").addEventListener("click", e => { if (e.target === $("setOv") || e.target.closest("[data-close]")) closeAll(); });
+$("setOv").addEventListener("click", e => { if (e.target.closest("[data-close]")) { sfx.close(); closeAll(); } else if (e.target === $("setOv")) closeAll(); });
 $("setOv").addEventListener("input", e => {
   const t = e.target;
   if (t.id === "sFx" || t.id === "sCd" || t.id === "sMus") {
@@ -1202,7 +1209,7 @@ async function openFilm(id, img) {
   box.querySelector(".fdt").innerHTML = `<h2>${esc(f.title)}</h2>${bits ? `<p class="fdm">${esc(bits)}</p>` : ""}${f.director ? `<p class="fdd">Directed by <b>${esc(f.director)}</b></p>` : ""}<p class="fdpop">${f.guessed ? `Guessed <b>${f.guessed.toLocaleString()}</b> time${f.guessed === 1 ? "" : "s"} on Fidelio${f.guessed_players > 1 ? ` by ${f.guessed_players.toLocaleString()} players` : ""}` : "Nobody's guessed this one yet"}</p>${stars || cert ? `<div class="fdb">${cert}${stars}</div>` : ""}<p class="fdo">${f.overview ? esc(f.overview) : "No summary available yet."}</p><p class="fds">Details from TMDB</p>`;
 }
 $("filmOv").addEventListener("click", e => {
-  if (e.target === $("filmOv") || e.target.closest("[data-fclose]")) { $("filmOv").classList.add("hide"); return; }
+  if (e.target === $("filmOv") || e.target.closest("[data-fclose]")) { if (e.target.closest("[data-fclose]")) sfx.close(); $("filmOv").classList.add("hide"); return; }
   const fl = e.target.closest(".flip");
   if (fl) {
     const on = fl.getAttribute("aria-pressed") !== "true";
@@ -1250,7 +1257,7 @@ $("pfBox").addEventListener("click", async e => {
   if (t.id === "fmore") { loadFilms(false); return; }
   const tile = t.closest(".poster");
   if (tile) { openFilm(+tile.dataset.film, tile.querySelector("img")); return; }
-  if (t.closest("[data-close]")) { closeAll(); return; }
+  if (t.closest("[data-close]")) { sfx.close(); closeAll(); return; }
   try {
     if (t.closest("[data-vs]")) { openFriendsPlay({ tab: "host", invite: n }); return; }
     if (t.closest("[data-padd]")) { const r = await rpc("send_friend_request", { p_username: n }); toast(r === "accepted" ? `You and ${n} are now friends` : `Friend request sent to ${n}`); await loadFriends(); openProfile(n); loadBoard(); return; }
@@ -1371,7 +1378,7 @@ $("mSwap").onclick = () => {
 };
 $("uCode").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, ""); });
 $("forgotBtn").onclick = () => openM("forgot");
-$("suCancel").onclick = closeAll;
+$("suCancel").onclick = () => { sfx.close(); closeAll(); };
 $("suForm").onsubmit = async e => {
   e.preventDefault();
   const err = $("suErr"), go = $("mGo");
@@ -1469,7 +1476,7 @@ document.addEventListener("click", e => {
   const a = e.target.closest("[data-legal]");
   if (a) { e.preventDefault(); try { history.pushState(null, "", "#" + a.dataset.legal); } catch (x) {} openLegal(a.dataset.legal); }
 });
-$("legalBack").onclick = () => { try { history.replaceState(null, "", location.pathname + location.search); } catch (x) {} show("home"); loadBoard(); };
+$("legalBack").onclick = () => { sfx.home(); try { history.replaceState(null, "", location.pathname + location.search); } catch (x) {} show("home"); loadBoard(); };
 window.addEventListener("hashchange", () => { const k = location.hash.slice(1); if (LEGAL[k]) openLegal(k); });
 
 /* ---------- start up ---------- */
@@ -1588,7 +1595,7 @@ function renderFriendsPlay() {
 }
 $("vsOv").addEventListener("click", async e => {
   const t = e.target;
-  if (t === $("vsOv") || t.closest("[data-close]")) { closeAll(); return; }
+  if (t === $("vsOv") || t.closest("[data-close]")) { if (t.closest("[data-close]")) sfx.close(); closeAll(); return; }
   const tb = t.closest("[data-tab]"); if (tb) { sfx.flap(); vsPick.tab = tb.dataset.tab; renderFriendsPlay(); return; }
   const md = t.closest("[data-mode]"); if (md) { sfx.ticket(); vsPick.mode = md.dataset.mode; renderFriendsPlay(); return; }
   const tm = t.closest("[data-teams]"); if (tm) { sfx.ticket(); vsPick.teams = tm.dataset.teams === "1"; renderFriendsPlay(); return; }
