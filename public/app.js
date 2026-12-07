@@ -107,7 +107,7 @@ const renderHdr = () => {
   $("frBtn").onclick = openFr;
   $("setBtn").onclick = () => { spinGear(); openSettings(); };
   if (me) {
-    $("meBtn").onclick = () => openProfile(me.username);
+    $("meBtn").onclick = () => { sfx.profile(); openProfile(me.username); };
     $("out").onclick = async () => { await auth.signOut(); me = null; refreshAll(); toast("You're signed out"); };
   }
 };
@@ -375,6 +375,15 @@ const sfx = {
     const ctx = audio(); if (!ctx) return;
     [0, .045, .085].forEach((at, i) => noise(ctx, { at, dur: .025, gain: .09 - i * .02, freq: 2200 - i * 300, q: 3 }));
     tone(ctx, { f: 420, f2: 300, at: .01, dur: .09, gain: .06, type: "triangle", attack: .002 });
+  },
+  // Profile: a spotlight switching on, a heavy click then a warm rising shimmer as the light finds you.
+  profile() {
+    const ctx = audio(); if (!ctx) return;
+    noise(ctx, { at: 0, dur: .035, gain: .2, freq: 2400, sweep: 900, q: 1.5 });
+    tone(ctx, { f: 95, f2: 70, at: 0, dur: .08, gain: .08, type: "triangle", attack: .002 });
+    tone(ctx, { f: 392, f2: 784, at: .06, dur: .38, gain: .035, type: "sine", attack: .05 });
+    tone(ctx, { f: 587.33, f2: 1174.66, at: .1, dur: .34, gain: .02, type: "triangle", attack: .06 });
+    [1568, 1975.5, 2349.3].forEach((f, i) => tone(ctx, { f, at: .26 + i * .05, dur: .16, gain: .012, attack: .004 }));
   },
   // Friends closing: the hello in reverse, a soft two note goodbye and a door gently shutting.
   friendsBye() {
