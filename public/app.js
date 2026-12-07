@@ -376,6 +376,14 @@ const sfx = {
     [0, .045, .085].forEach((at, i) => noise(ctx, { at, dur: .025, gain: .09 - i * .02, freq: 2200 - i * 300, q: 3 }));
     tone(ctx, { f: 420, f2: 300, at: .01, dur: .09, gain: .06, type: "triangle", attack: .002 });
   },
+  // Friends closing: the hello in reverse, a soft two note goodbye and a door gently shutting.
+  friendsBye() {
+    const ctx = audio(); if (!ctx) return;
+    tone(ctx, { f: 830.61, at: 0, dur: .16, gain: .05, attack: .006 });
+    tone(ctx, { f: 622.25, at: .1, dur: .26, gain: .05, attack: .006 });
+    noise(ctx, { at: .3, dur: .07, gain: .14, freq: 420, sweep: 260, q: 2 });
+    tone(ctx, { f: 140, f2: 90, at: .3, dur: .1, gain: .09, type: "triangle", attack: .002 });
+  },
   // Friends: two soft knocks on a door, then a warm little two note hello.
   friends() {
     const ctx = audio(); if (!ctx) return;
@@ -1034,7 +1042,7 @@ function renderFr() {
 async function openFr() { sfx.friends(); closeAll(); renderFr(); $("frOv").classList.remove("hide"); await loadFriends(); const f = $("fIn"); if (f) f.focus(); }
 $("frBox").addEventListener("click", async e => {
   const t = e.target;
-  if (t.closest("[data-close]")) { closeAll(); return; }
+  if (t.closest("[data-close]")) { sfx.friendsBye(); closeAll(); return; }
   try {
     const a = t.closest("[data-acc]"), d = t.closest("[data-dec]"), c = t.closest("[data-cancel]"), r = t.closest(".frow.click");
     if (a) { await rpc("respond_friend_request", { p_username: a.dataset.acc, p_accept: true }); toast(`You and ${a.dataset.acc} are now friends`); await loadFriends(); loadBoard(); }
