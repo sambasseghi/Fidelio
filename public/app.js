@@ -1129,7 +1129,7 @@ async function openProfile(name) {
     if (p.is_friend && !p.is_me) body += `<div class="vsbox"><div><h3 style="margin:0">Versus</h3><p class="vsrec" id="vsRec">Loading your record…</p></div><button class="btn primary" data-vs>Challenge</button></div>`;
     if (p.is_friend) body += `<p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report</button> <button class="link" data-rm>Remove friend</button></p><div id="repBox"></div>`;
     if (p.is_me) body += `<h3>Username</h3><div id="unBox"><button class="btn" data-un>Change username</button></div>`;
-    if (p.is_me) body += `<h3>Profile picture</h3><div class="avs" id="pfAvs">${AVS.map((a, i) => `<button type="button" aria-pressed="${i === p.avatar}" data-pa="${i}" style="background:${a[1]}" aria-label="Avatar ${i + 1}"><svg><use href="#${a[0]}"/></svg></button>`).join("")}</div>`;
+
     if (p.is_me) body += `<h3>Privacy</h3><label class="chk"><input type="checkbox" id="showC" ${p.show_country ? "checked" : ""}> <span>Show my country on leaderboards<br><small style="color:var(--mute)">Off by default. Country boards still count you either way. Friends can always see it.</small></span></label>`
       + `<h3>Your data</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-copy>Copy my data</button><button class="btn danger" data-del>Delete account</button></div><div id="delBox"></div>`;
   } else if (!me) {
@@ -1137,7 +1137,7 @@ async function openProfile(name) {
   } else {
     body = `<div class="lock"><p style="margin:0 0 12px">Become friends to see ${esc(p.username)}'s stats and leaderboard places.</p>${p.request_received ? `<button class="btn primary" data-pacc>Accept friend request</button>` : p.request_sent ? `<button class="btn" disabled>Request sent</button>` : `<button class="btn primary" data-padd>Send friend request</button>`}</div><p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report player</button></p><div id="repBox"></div>`;
   }
-  b.innerHTML = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div class="pfh">${avHtml(p.avatar, "av lg")}<div><h2 class="pfname" style="margin:0">${esc(p.username)}${p.is_me ? " (you)" : ""}${typeof p.streak === "number" ? `<span class="streak pf ${streakIcon(p.streak).m ? "has-ms" : ""}" title="${p.streak} day streak. Best: ${p.best_streak} day${p.best_streak === 1 ? "" : "s"}">${streakIcon(p.streak).html}${p.streak}</span>` : ""}</h2>${typeof p.best_streak === "number" ? `<span class="pfbest">Best streak: ${p.best_streak} day${p.best_streak === 1 ? "" : "s"}</span>` : ""}<span style="color:var(--mute)">${esc(p.country || "Country hidden")}${p.is_friend ? ` · <span style="color:var(--blue);font-weight:600">Friend</span>` : ""}</span></div></div>${body}<div class="mact"><button class="btn" data-close>Close</button></div>`;
+  b.innerHTML = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div class="pfh">${p.is_me ? `<button type="button" class="pfavbtn" data-pfav aria-label="Change profile picture" title="Change profile picture" aria-expanded="false">${avHtml(p.avatar, "av lg")}<span class="pfedit" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></span></button>` : avHtml(p.avatar, "av lg")}<div><h2 class="pfname" style="margin:0">${esc(p.username)}${p.is_me ? " (you)" : ""}${typeof p.streak === "number" ? `<span class="streak pf ${streakIcon(p.streak).m ? "has-ms" : ""}" title="${p.streak} day streak. Best: ${p.best_streak} day${p.best_streak === 1 ? "" : "s"}">${streakIcon(p.streak).html}${p.streak}</span>` : ""}</h2>${typeof p.best_streak === "number" ? `<span class="pfbest">Best streak: ${p.best_streak} day${p.best_streak === 1 ? "" : "s"}</span>` : ""}<span style="color:var(--mute)">${esc(p.country || "Country hidden")}${p.is_friend ? ` · <span style="color:var(--blue);font-weight:600">Friend</span>` : ""}</span></div></div>${p.is_me ? `<div class="pfavpick hide" id="pfAvPick"><p class="note" style="margin:0 0 8px">Pick a new profile picture</p><div class="avs" id="pfAvs">${AVS.map((a, i) => `<button type="button" aria-pressed="${i === p.avatar}" data-pa="${i}" style="background:${a[1]}" aria-label="Avatar ${i + 1}"><svg><use href="#${a[0]}"/></svg></button>`).join("")}</div></div>` : ""}${body}<div class="mact"><button class="btn" data-close>Close</button></div>`;
   b.classList.toggle("wide", !!p.stats);
   closeAll(); $("pfOv").classList.remove("hide");
   if (p.is_friend && !p.is_me) showRecord(p.username, $("vsRec"));
@@ -1302,6 +1302,12 @@ $("pfBox").addEventListener("click", async e => {
       } catch (x) { err.textContent = x.message; go.disabled = false; }
       return;
     }
+    const pv = t.closest("[data-pfav]");
+    if (pv) {
+      const pick = $("pfAvPick"), open = pick.classList.toggle("hide") === false;
+      pv.setAttribute("aria-expanded", open); open ? sfx.flap() : sfx.close();
+      return;
+    }
     const pa = t.closest("[data-pa]");
     if (pa) {
       const a = +pa.dataset.pa;
@@ -1311,7 +1317,8 @@ $("pfBox").addEventListener("click", async e => {
       me.avatar = a;
       const big = document.querySelector("#pfBox .pfh .av");
       if (big) big.outerHTML = avHtml(a, "av lg");
-      renderHdr(); loadBoard(); toast("Profile picture updated");
+      const pick = $("pfAvPick"); if (pick) { pick.classList.add("hide"); document.querySelector("[data-pfav]")?.setAttribute("aria-expanded", "false"); }
+      sfx.correct(); renderHdr(); loadBoard(); toast("Profile picture updated");
       return;
     }
     if (t.id === "showC") { await rpc("update_my_settings", { p_avatar: null, p_country: null, p_show_country: t.checked }); me.show_country = t.checked; loadBoard(); return; }
