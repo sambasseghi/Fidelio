@@ -1199,7 +1199,7 @@ const posterTile = f => {
   const art = f.poster
     ? `<img src="${POSTER}${esc(f.poster)}" alt="${meta}" loading="lazy" decoding="async">`
     : `<span class="noposter">${esc(f.title)}</span>`;
-  return `<figure class="poster" tabindex="0" data-film="${f.id}" title="${meta} · ${times}">${art}${f.by ? discTag(f.by) : ""}<figcaption><b>${esc(f.title)}</b>${f.year ? `<span>${f.year}</span>` : ""}<span>${times}</span></figcaption></figure>`;
+  return `<figure class="poster" tabindex="0" data-film="${f.id}" title="${meta} · ${times}">${art}<figcaption><b>${esc(f.title)}</b>${f.year ? `<span>${f.year}</span>` : ""}<span>${times}</span></figcaption></figure>`;
 };
 // Opening a poster: a bigger poster with what the film is about, its age rating and its average rating.
 // Facts for the back of the card. Big films have a hand written one; every film also gets
