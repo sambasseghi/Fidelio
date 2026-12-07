@@ -1311,7 +1311,8 @@ $("pfBox").addEventListener("click", async e => {
     const pa = t.closest("[data-pa]");
     if (pa) {
       const a = +pa.dataset.pa;
-      if (me && a === me.avatar) return;
+      // picking the one you already have just closes the choices
+      if (me && a === me.avatar) { const pick = $("pfAvPick"); if (pick) pick.classList.add("hide"); document.querySelector("[data-pfav]")?.setAttribute("aria-expanded", "false"); sfx.close(); return; }
       document.querySelectorAll("#pfAvs button").forEach(b => b.setAttribute("aria-pressed", b === pa));
       await rpc("update_my_settings", { p_avatar: a, p_country: null, p_show_country: null });
       me.avatar = a;
