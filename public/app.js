@@ -603,7 +603,7 @@ async function start() {
   } catch (e) { toast(e.message); } finally { btns.forEach(b => b.disabled = false); }
 }
 // When the countdown warning starts, in seconds, for each round length
-const WARN = { 1: 10, 5: 30, 10: 30, 15: 60 };
+const WARN = { 1: 10, 5: 30, 10: 30, 15: 30 };
 function step() {
   if (!game) return;
   const left = game.end - Date.now(), warn = WARN[game.mode] || 10, secs = Math.ceil(left / 1000);
