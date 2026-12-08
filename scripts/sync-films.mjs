@@ -198,16 +198,23 @@ async function main() {
   await supabase("films", films.map(f => ({ id: f.id, title: f.title, year: f.year, votes: f.votes, poster: f.poster, overview: f.overview, rating: f.rating, cert: f.cert, runtime: f.runtime, budget: f.budget, revenue: f.revenue, lang: f.lang, genres: f.genres, collection: f.collection, companies: f.companies, bw: f.bw, released: f.released, director: f.director, updated_at: now })), "resolution=merge-duplicates");
   await supabase("film_names", names.map(n => ({ ...n, source: "tmdb" })), "resolution=ignore-duplicates", "film_id,name");
   console.log("Updating the film index the site downloads…");
-  const res = await fetch(`${SUPABASE_URL.trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "")}/rest/v1/rpc/refresh_film_index`, {
-    method: "POST",
-    headers: {
-      apikey: SUPABASE_SERVICE_ROLE_KEY,
-      ...(SUPABASE_SERVICE_ROLE_KEY.startsWith("sb_") ? {} : { Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` }),
-      "Content-Type": "application/json",
-    },
-    body: "{}",
-  });
-  if (!res.ok) throw new Error(`Supabase ${res.status} refreshing the film index: ${await res.text()}`);
+  // Right after a big save the database can be slow, so try a few times before giving up.
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`${SUPABASE_URL.trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "")}/rest/v1/rpc/refresh_film_index`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_SERVICE_ROLE_KEY,
+        ...(SUPABASE_SERVICE_ROLE_KEY.startsWith("sb_") ? {} : { Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` }),
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    if (res.ok) break;
+    const why = await res.text();
+    if (attempt >= 5) throw new Error(`Supabase ${res.status} refreshing the film index: ${why}`);
+    console.log(`Film index refresh failed (${res.status}), trying again in a minute…`);
+    await new Promise(r => setTimeout(r, 60000));
+  }
   console.log("Done.");
 }
 
