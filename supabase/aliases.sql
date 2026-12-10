@@ -3,6 +3,7 @@
 insert into film_names (film_id, name, prio, source) values
   (807, 'Seven', 0, 'admin'),          -- Se7en
   (1071585, 'Megan 2.0', 0, 'admin'),  -- M3GAN 2.0
-  (1071585, 'Megan 2', 0, 'admin')
+  (1071585, 'Megan 2', 0, 'admin'),
+  (1883, 'Malcom X', 0, 'admin')       -- common misspelling of Malcolm X
 on conflict do nothing;
 select public.refresh_film_index();
