@@ -602,3 +602,28 @@ html.calm .flip-in { transition: none !important; }
 .disctag .famestar { flex: none; width: 15px; height: 15px; }
 .disctag i { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 400 12px/1.2 Georgia, "Times New Roman", serif; color: var(--mute); }
 .disctag b { font-weight: 700; color: #f2c25e; }
+
+/* Polish pass */
+/* tagline breaks into even lines, never one lonely word */
+.logo p { text-wrap: balance; max-width: 34em; margin-left: auto; margin-right: auto; }
+/* leaderboard rows keep the same height with or without a second line */
+.row { min-height: 62px; }
+.row .nm { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0; }
+.row .nm small { flex-basis: 100%; }
+.row .nm > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* button labels never break over two lines */
+.acts .btn, .gfoot .btn { white-space: nowrap; }
+.gfoot { gap: 12px; }
+.gfoot .note { min-width: 0; }
+@media (max-width: 480px) {
+  /* end screen: Play again across the top, the other two side by side under it */
+  .acts { display: grid; grid-template-columns: 1fr 1fr; max-width: 340px; margin-left: auto; margin-right: auto; }
+  .acts #again { grid-column: 1 / -1; }
+  .acts .btn { min-height: 48px; }
+  /* game screen footer: count on its own line, buttons share the row */
+  .gfoot { flex-direction: column; align-items: stretch; }
+  .gfoot .note { text-align: center; }
+  .gfoot > div { display: grid !important; grid-template-columns: 1fr 1fr; }
+}
+.dmore { display: block; width: 100%; margin-top: 10px; }
+.dmore.hide { display: none; }

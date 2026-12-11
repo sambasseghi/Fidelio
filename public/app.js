@@ -164,7 +164,7 @@ const row = p => {
   const m = MED[p.rank];
   const rk = m ? `<svg viewBox="0 0 24 28" style="--m:url(#${m[0]})" aria-label="Rank ${p.rank}"><use href="#medal"/><text x="12" y="21.4" text-anchor="middle" font-size="9.5" font-weight="800" font-family="Inter,sans-serif" fill="${["", "#5a3d00", "#353e48", "#4a2408"][p.rank]}">${p.rank}</text></svg>` : Number(p.rank).toLocaleString();
   const f = p.is_friend && !p.is_me;
-  return `<div class="row ${m ? "r" + p.rank : ""} ${f ? "fr" : ""}" data-rank="${p.rank}" data-name="${esc(p.username)}"><span class="rk">${rk}</span>${avHtml(p.avatar)}<span class="nm"><span class="${m ? "shine" : ""}" style="${m ? `--m:var(${m[1]})` : ""}">${esc(p.username)}${p.is_me ? " (you)" : ""}</span>${p.discoverer ? `<span class="lbstar" title="Has discovered a film first" aria-label="Film discoverer">${fameStar(18)}</span>` : ""}${f ? `<span class="tag">Friend</span>` : ""}<small>${p.country ? esc(p.country) : p.is_me ? "Country hidden" : "&nbsp;"}</small></span><span class="sc">${p.score}</span></div>`;
+  return `<div class="row ${m ? "r" + p.rank : ""} ${f ? "fr" : ""}" data-rank="${p.rank}" data-name="${esc(p.username)}"><span class="rk">${rk}</span>${avHtml(p.avatar)}<span class="nm"><span class="${m ? "shine" : ""}" style="${m ? `--m:var(${m[1]})` : ""}">${esc(p.username)}${p.is_me ? " (you)" : ""}</span>${p.discoverer ? `<span class="lbstar" title="Has discovered a film first" aria-label="Film discoverer">${fameStar(18)}</span>` : ""}${f ? `<span class="tag">Friend</span>` : ""}${p.country || p.is_me ? `<small>${p.country ? esc(p.country) : "Country hidden"}</small>` : ""}</span><span class="sc">${p.score}</span></div>`;
 };
 const renderMe = () => {
   const el = $("me");
@@ -1363,7 +1363,16 @@ $("pfBox").addEventListener("click", async e => {
         const list = await rpc("profile_discoveries", { p_username: n });
         panel.dataset.loaded = "1";
         panel.innerHTML = `<p class="dhead">${fameStar(20)} ${esc(n)} was the first person ever to name ${list.length === 1 ? "this film" : `these ${list.length} films`}</p>
-          <div class="dlist">${list.map(f => `<button type="button" class="dposter" data-dfilm="${f.id}" title="${esc(f.title)}${f.year ? ` (${f.year})` : ""}">${f.poster ? `<img src="https://image.tmdb.org/t/p/w185${esc(f.poster)}" alt="${esc(f.title)}" loading="lazy">` : `<span>${esc(f.title)}</span>`}<small>${esc(f.title)}${f.year ? ` · ${f.year}` : ""}</small></button>`).join("")}</div>`;
+          <div class="dlist"></div><button type="button" class="btn dmore hide">Show more</button>`;
+        const grid = panel.querySelector(".dlist"), more = panel.querySelector(".dmore");
+        let shown = 0;
+        const page = () => {
+          grid.insertAdjacentHTML("beforeend", list.slice(shown, shown + 60).map(f => `<button type="button" class="dposter" data-dfilm="${f.id}" title="${esc(f.title)}${f.year ? ` (${f.year})` : ""}">${f.poster ? `<img src="https://image.tmdb.org/t/p/w185${esc(f.poster)}" alt="${esc(f.title)}" loading="lazy">` : `<span>${esc(f.title)}</span>`}<small>${esc(f.title)}${f.year ? ` · ${f.year}` : ""}</small></button>`).join(""));
+          shown = Math.min(list.length, shown + 60);
+          more.classList.toggle("hide", shown >= list.length);
+          more.textContent = `Show more (${list.length - shown} left)`;
+        };
+        more.onclick = page; page();
       }
       return;
     }
