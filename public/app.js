@@ -652,10 +652,12 @@ function showResult(v, r, g, id) {
   else if (r.status === "over") { finish(true); }
   if (typeof r.count === "number" && r.count >= g.count) { g.count = r.count; $("cnt").textContent = r.count; }
 }
-async function guess(v, g) {
+async function guess(v, g, prov) {
   if (g.over) return;
   try {
     const r = await rpc("submit_guess", { p_game: g.id, p_guess: v });
+    // a longer title that counted replaces the shorter one they were typing through
+    if (prov) { if (r.status === "ok") cancelProv(g); else commitProv(g); }
     if ((r.status === "ok" || r.status === "dup") && FIDX) {
       const ids = filmsFor(fkey(r.title));
       if (ids) {
@@ -666,7 +668,7 @@ async function guess(v, g) {
     if (r.status === "dup" && !$("gIn").value) $("gIn").value = v;
     showResult(v, r, g);
   }
-  catch (e) { $("fb").textContent = e.message; $("fb").className = "fb no"; }
+  catch (e) { if (prov) commitProv(g); $("fb").textContent = e.message; $("fb").className = "fb no"; }
 }
 // Correct answers count as soon as they're typed, without pressing Enter.
 // If a longer title starts the same way, like Alien and Aliens, it waits for a short pause.
@@ -705,17 +707,26 @@ function accept(v, id, g, keep) {
     }
     return null;
   };
-  const p = send().then(r => {
+  const go = () => { const p = send().then(r => {
     if (!r) return;
     if (r.status === "over") { undo(); finish(true); return; }
     if (r.status !== "ok" && chip) { chip.classList.add("nc"); chip.title = "This one didn't count"; g.local.delete(id); }
     if (r.status !== "ok") { g.count = Math.max(0, g.count - 1); $("cnt").textContent = g.count; }
   }).finally(() => g.pending.delete(p));
-  g.pending.add(p);
+  g.pending.add(p); };
+  if (keep) g.prov = { v, go, undo };
+  else go();
 }
+// A kept answer, like Alien while they might still be typing Aliens. It shows straight away,
+// and is only sent if they stop there. If they carry on into the longer title, it's taken back.
+const commitProv = g => { const p = g && g.prov; if (!p) return; g.prov = null; p.go(); };
+const cancelProv = g => { const p = g && g.prov; if (!p) return; g.prov = null; p.undo(); };
+const extendsProv = (g, v) => { const p = g && g.prov; return !!p && fkey(v) !== fkey(p.v) && fkey(v).startsWith(fkey(p.v)); };
 $("gIn").addEventListener("input", () => {
   clearTimeout(autoT);
   const v = $("gIn").value, g = game;
+  // they've gone back or typed something else, so the kept answer was the one they meant
+  if (g && g.prov && fkey(v) !== fkey(g.prov.v) && !extendsProv(g, v)) commitProv(g);
   if (!v.trim() || !g || g.over) return;
   if (!FIDX) { autoT = setTimeout(() => autoCheck(v, false), 60); return; }
   const e = FIDX.get(fkey(v));
@@ -723,11 +734,14 @@ $("gIn").addEventListener("input", () => {
   const wait = e[1], id = filmsFor(fkey(v)).find(x => !g.local.has(x));
   // already got every film with this name, so they're probably typing a sequel: leave the box alone
   if (id == null) return;
-  // A well known longer title starts the same way, like Alien and Aliens. Count it straight away
+  // typed on into a longer title: take the shorter one back
+  if (extendsProv(g, v)) cancelProv(g);
+  // A well known longer title starts the same way, like Alien and Aliens. Show it straight away
   // but leave the words in the box for a moment, so they can carry on typing the longer one.
   if (wait) {
-    accept(v, id, g, true); g.kept = v;
-    autoT = setTimeout(() => { if ($("gIn").value === v) $("gIn").value = ""; }, 700);
+    commitProv(g);
+    accept(v, id, g, true);
+    autoT = setTimeout(() => { if ($("gIn").value === v) { $("gIn").value = ""; commitProv(g); } }, 700);
   } else accept(v, id, g);
 });
 $("gForm").onsubmit = e => {
@@ -737,15 +751,18 @@ $("gForm").onsubmit = e => {
   if (!v.trim() || !game || game.over) return;
   const g = game;
   // Enter on an answer that has just counted: clear the box quietly
-  if (g.kept === v) { g.kept = null; $("gIn").value = ""; return; }
+  if (g.prov && fkey(g.prov.v) === fkey(v)) { $("gIn").value = ""; commitProv(g); return; }
+  const prov = extendsProv(g, v);
+  if (!prov) commitProv(g);
   // already found: say so, but leave what they typed in the box
   const known = FIDX && filmsFor(fkey(v));
-  if (known && known.every(x => g.local.has(x))) { showResult(v, { status: "dup", title: FTITLE.get(known[0]) || v.trim() }, g); return; }
+  if (known && known.every(x => g.local.has(x))) { commitProv(g); showResult(v, { status: "dup", title: FTITLE.get(known[0]) || v.trim() }, g); return; }
   $("gIn").value = "";
-  queue = queue.then(() => guess(v, g));
+  queue = queue.then(() => guess(v, g, prov));
 };
 async function finish(timeUp) {
   if (!game || game.over) return;
+  commitProv(game);
   const g = game; g.over = true;
   clearInterval(tick);
   $("gIn").disabled = true;
