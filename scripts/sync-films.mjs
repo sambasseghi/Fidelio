@@ -159,6 +159,17 @@ async function main() {
     const d = await search(r, page);
     for (const m of d?.results || []) if (!m.adult) found.set(m.id, m);
   });
+  // Brand new releases haven't had time to reach the vote minimum, so also take the
+  // most popular films out in the last 150 days, as long as they're already released.
+  const today = new Date().toISOString().slice(0, 10);
+  const since = new Date(Date.now() - 150 * 864e5).toISOString().slice(0, 10);
+  let fresh = 0;
+  await pool([1, 2, 3, 4, 5], async page => {
+    const d = await tmdb(`/discover/movie?sort_by=popularity.desc&include_adult=false&include_video=false&language=en-US` +
+      `&vote_count.gte=3&primary_release_date.gte=${since}&primary_release_date.lte=${today}&page=${page}`);
+    for (const m of d?.results || []) if (!m.adult && !found.has(m.id)) { found.set(m.id, m); fresh++; }
+  });
+  console.log(`Added ${fresh} new releases still under the vote minimum.`);
   console.log(`Found ${found.size}. Fetching details…`);
   let done = 0;
   const films = (await pool([...found.keys()], async id => {

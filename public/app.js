@@ -524,7 +524,8 @@ const fkey = t => String(t || "").toLowerCase().replace(/[ßæøœłđþðı]/g,
   .replace(/\b(chapter|vol|volume|episode)\s+(?=[0-9])/g, " ").replace(/\s+/g, " ").trim().replace(/^(the|a|an) /, "").replace(/ /g, "");
 let FIDX = null, FTITLE = null, FALT = null, FYEAR = null, indexLoading = null;
 // Films that share a name, like Superman from 2025 and from 1978: typing the name again counts the next one.
-const useIndex = c => { FTITLE = new Map(c.films); FIDX = new Map(c.keys.map(([k, id, w]) => [k, [id, w]])); FALT = new Map(c.alts || []); FYEAR = new Map(c.years || []); };
+let FVER = null;
+const useIndex = c => { FVER = c.v ?? null; FTITLE = new Map(c.films); FIDX = new Map(c.keys.map(([k, id, w]) => [k, [id, w]])); FALT = new Map(c.alts || []); FYEAR = new Map(c.years || []); };
 const filmsFor = key => { const e = FIDX && FIDX.get(key); if (!e) return null; const a = FALT && FALT.get(key); return a ? [e[0], ...a.filter(x => x !== e[0])] : [e[0]]; };
 const filmLabel = id => (FTITLE.get(id) || "") + (FYEAR && FYEAR.has(id) ? ` ${FYEAR.get(id)}` : "");
 // The film list is a few megabytes, so it's kept in IndexedDB, which has plenty of room.
@@ -546,8 +547,8 @@ const idb = (() => {
 async function refreshIndex() {
   if (!configured || !FIDX) return;
   try {
-    const v = await rpc("film_index_version"), c = await idb.get("films");
-    if (c && c.v === v) return;
+    const v = await rpc("film_index_version");
+    if (v === FVER) return;
     const n = await rpc("film_index");
     useIndex(n);
     idb.set("films", n);
@@ -685,9 +686,9 @@ async function autoCheck(v, force) {
     showResult(v, r, g);
   } else if (r.status === "over") finish(true);
 }
-function accept(v, id, g) {
+function accept(v, id, g, keep) {
   if (g.over) return;
-  $("gIn").value = "";
+  if (!keep) $("gIn").value = "";
   const title = filmLabel(id) || v.trim(), base = FTITLE.get(id) || title;
   if (g.local.has(id)) { showResult(v, { status: "dup", title }, g); return; }
   g.local.add(id);
@@ -716,15 +717,18 @@ $("gIn").addEventListener("input", () => {
   clearTimeout(autoT);
   const v = $("gIn").value, g = game;
   if (!v.trim() || !g || g.over) return;
-  if (!FIDX) { autoT = setTimeout(() => autoCheck(v, false), 150); return; }
+  if (!FIDX) { autoT = setTimeout(() => autoCheck(v, false), 60); return; }
   const e = FIDX.get(fkey(v));
   if (!e) return;
   const wait = e[1], id = filmsFor(fkey(v)).find(x => !g.local.has(x));
   // already got every film with this name, so they're probably typing a sequel: leave the box alone
   if (id == null) return;
-  // a well known longer title starts the same way, like Alien and Aliens, so give them a moment
-  if (wait) autoT = setTimeout(() => { if ($("gIn").value === v && !g.local.has(id)) accept(v, id, g); }, 650);
-  else accept(v, id, g);
+  // A well known longer title starts the same way, like Alien and Aliens. Count it straight away
+  // but leave the words in the box for a moment, so they can carry on typing the longer one.
+  if (wait) {
+    accept(v, id, g, true); g.kept = v;
+    autoT = setTimeout(() => { if ($("gIn").value === v) $("gIn").value = ""; }, 700);
+  } else accept(v, id, g);
 });
 $("gForm").onsubmit = e => {
   e.preventDefault();
@@ -732,6 +736,8 @@ $("gForm").onsubmit = e => {
   const v = $("gIn").value;
   if (!v.trim() || !game || game.over) return;
   const g = game;
+  // Enter on an answer that has just counted: clear the box quietly
+  if (g.kept === v) { g.kept = null; $("gIn").value = ""; return; }
   // already found: say so, but leave what they typed in the box
   const known = FIDX && filmsFor(fkey(v));
   if (known && known.every(x => g.local.has(x))) { showResult(v, { status: "dup", title: FTITLE.get(known[0]) || v.trim() }, g); return; }
