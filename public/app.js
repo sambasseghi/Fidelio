@@ -678,7 +678,7 @@ async function autoCheck(v, force) {
   try { r = await rpc("auto_guess", { p_game: g.id, p_guess: v, p_force: force }); } catch (e) { return; }
   if (g.over) return;
   if (r.status === "wait") {
-    if ($("gIn").value === v) { clearTimeout(autoT); autoT = setTimeout(() => autoCheck(v, true), 650); }
+    if ($("gIn").value === v) { clearTimeout(autoT); autoT = setTimeout(() => autoCheck(v, true), 450); }
     return;
   }
   if (r.status === "ok") {
@@ -724,7 +724,7 @@ $("gIn").addEventListener("input", () => {
   // already got every film with this name, so they're probably typing a sequel: leave the box alone
   if (id == null) return;
   // a well known longer title starts the same way, like Alien and Aliens, so give them a moment
-  if (wait) autoT = setTimeout(() => { if ($("gIn").value === v && !g.local.has(id)) accept(v, id, g); }, 650);
+  if (wait) autoT = setTimeout(() => { if ($("gIn").value === v && !g.local.has(id)) accept(v, id, g); }, 450);
   else accept(v, id, g);
 });
 $("gForm").onsubmit = e => {
@@ -1933,7 +1933,7 @@ $("dIn").addEventListener("input", () => {
   if (d.st.category !== "any") ids = d.cat ? ids.filter(x => d.cat.has(x)) : []; // not in the category: Enter still checks it
   const done = d.named.get(fkey(FTITLE.get(e[0]) || v)) || 0, id = ids[done], wait = e[1];
   if (id == null) return; // already named every film with this name: they may be typing a sequel
-  if (wait) dAutoT = setTimeout(() => { if ($("dIn").value === v) roomSend(v, id); }, 650);
+  if (wait) dAutoT = setTimeout(() => { if ($("dIn").value === v) roomSend(v, id); }, 450);
   else roomSend(v, id);
 });
 $("dIn").addEventListener("paste", e => e.preventDefault()); // no copying and pasting answers
