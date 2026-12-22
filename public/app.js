@@ -144,7 +144,7 @@ const renderHdr = () => {
   $("setBtn").onclick = () => { spinGear(); openSettings(); };
   if (me) {
     $("meBtn").onclick = () => { sfx.profile(); openProfile(me.username); };
-    $("out").onclick = async () => { await auth.signOut(); me = null; refreshAll(); toast("You're signed out"); };
+    $("out").onclick = async () => { await auth.signOut(); me = null; local.set("me_cache", null); refreshAll(); toast("You're signed out"); };
   }
 };
 const renderTimes = () => {
@@ -574,6 +574,33 @@ function loadIndex() {
   })();
 }
 
+/* ---------- offline games ---------- */
+// Games played offline wait on the device until there's a connection, then count like any other game.
+async function queueOffline(x) { const q = (await idb.get("offline")) || []; q.push(x); await idb.set("offline", q); }
+let syncing = null;
+function syncOffline() {
+  if (!configured || !me || !navigator.onLine) return;
+  return syncing ||= (async () => {
+    let q = (await idb.get("offline")) || [], sent = 0;
+    for (const x of q.filter(x => x.user === me.username)) {
+      try {
+        const res = await rpc("offline_game", { p_id: x.id, p_mode: x.mode, p_started: x.started, p_played_ms: x.played, p_ids: x.ids });
+        sent++;
+        // still looking at that game's end screen: show it as saved
+        if (pending && pending.id === x.id && res && res.best) { pending.result = { ...pending.result, ...res, mode: x.mode, offline: false }; renderCta(); }
+      } catch (e) {
+        // the server turned it down for good: drop it. Anything else: keep it and try again later
+        if (!/too old|not possible|Unknown round|Not your game|Not allowed/i.test(e.message || "")) break;
+      }
+      q = q.filter(y => y.id !== x.id); await idb.set("offline", q);
+    }
+    if (sent) { toast(`${sent} offline game${sent === 1 ? "" : "s"} saved to your account.`); try { me = await rpc("my_profile"); if (me) local.set("me_cache", me); renderHdr(); } catch (e) {} loadBoard(); }
+  })().finally(() => { syncing = null; });
+}
+const offPill = () => $("offPill").classList.toggle("hide", navigator.onLine);
+addEventListener("online", () => { offPill(); syncOffline(); });
+addEventListener("offline", offPill);
+
 /* ---------- game ---------- */
 let game = null, tick = 0, queue = Promise.resolve(), played = 0, pending = null;
 const show = v => {
@@ -586,9 +613,23 @@ const show = v => {
   fire("fid:view", v);
 };
 const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+// No internet: the round runs on the device, using the saved film list, and is uploaded later.
+const isNetErr = e => !navigator.onLine || e instanceof TypeError || /fetch|network|load failed/i.test(e && e.message || "");
+async function startOffline() {
+  await loadIndex().catch(() => {});
+  if (!FIDX) { toast("You need to be online once to download the film list. After that you can play offline."); return; }
+  const now = Date.now();
+  game = { id: crypto.randomUUID(), offline: true, started: now, mode, end: now + mode * 60000, dur: mode * 60000, over: false, count: 0, local: new Set(), order: [], pending: new Set() };
+  $("filmCount").textContent = "Playing offline";
+  $("chips").innerHTML = ""; hidePoster(); $("gPoster").classList.remove("slot"); $("gPoster").innerHTML = ""; $("cnt").textContent = "0"; $("fb").textContent = ""; $("fb").className = "fb";
+  $("gIn").value = ""; $("gIn").disabled = false;
+  show("game"); $("gIn").focus();
+  clearInterval(tick); tick = setInterval(step, 250); step();
+}
 async function start() {
   if (!configured) { toast("The game isn't connected to its database yet."); return; }
   streak = 0; audio();
+  if (!navigator.onLine) return startOffline();
   const btns = [$("playBtn"), $("again")];
   btns.forEach(b => b.disabled = true);
   try {
@@ -601,7 +642,7 @@ async function start() {
     $("gIn").value = ""; $("gIn").disabled = false;
     show("game"); $("gIn").focus();
     clearInterval(tick); tick = setInterval(step, 250); step();
-  } catch (e) { toast(e.message); } finally { btns.forEach(b => b.disabled = false); }
+  } catch (e) { if (isNetErr(e)) startOffline(); else toast(e.message); } finally { btns.forEach(b => b.disabled = false); }
 }
 // When the countdown warning starts, in seconds, for each round length
 const WARN = { 1: 10, 5: 30, 10: 30, 15: 30 };
@@ -693,7 +734,9 @@ function accept(v, id, g) {
   if (g.local.has(id)) { showResult(v, { status: "dup", title }, g); return; }
   g.local.add(id);
   g.count++;
+  if (g.order) g.order.push(id);
   showResult(v, { status: "ok", title, base, count: g.count }, g, id);
+  if (g.offline) return;
   const chip = $("chips").firstElementChild;
   const undo = () => { g.local.delete(id); g.count = Math.max(0, g.count - 1); if (chip) chip.remove(); $("cnt").textContent = g.count; };
   // Send it to the server, trying again if the connection drops. The count on screen
@@ -736,6 +779,13 @@ $("gForm").onsubmit = e => {
   // already found: say so, but leave what they typed in the box
   const known = FIDX && filmsFor(fkey(v));
   if (known && known.every(x => g.local.has(x))) { showResult(v, { status: "dup", title: FTITLE.get(known[0]) || v.trim() }, g); return; }
+  if (g.offline) {
+    const id = known && known.find(x => !g.local.has(x));
+    if (id != null) { accept(v, id, g); return; }
+    showResult(v, { status: "none" }, g);
+    $("fb").textContent = `"${v.trim()}" isn't on our film list. Offline, only exact titles count.`;
+    return;
+  }
   $("gIn").value = "";
   queue = queue.then(() => guess(v, g));
 };
@@ -748,8 +798,14 @@ async function finish(timeUp) {
   await Promise.race([Promise.allSettled([...g.pending]), new Promise(res => setTimeout(res, 3000))]);
   await queue;
   let r;
-  try { r = await rpc("finish_game", { p_game: g.id }); }
-  catch (e) { r = { score: g.count, mode: g.mode, films: [], saved: false, error: e.message }; }
+  if (g.offline) {
+    const playedMs = Math.min(g.dur, Date.now() - g.started);
+    r = { score: g.count, mode: g.mode, films: g.order.map(id => FTITLE.get(id)).filter(Boolean), saved: false, offline: true };
+    if (me) await queueOffline({ id: g.id, mode: g.mode, started: new Date(g.started).toISOString(), played: playedMs, ids: g.order, user: me.username });
+  } else {
+    try { r = await rpc("finish_game", { p_game: g.id }); }
+    catch (e) { r = { score: g.count, mode: g.mode, films: [], saved: false, error: e.message }; }
+  }
   pending = { id: g.id, mode: g.mode, score: r.score, result: r };
   $("endLbl").textContent = timeUp ? "Time's up" : "Game over";
   $("endScore").textContent = r.score;
@@ -757,12 +813,13 @@ async function finish(timeUp) {
   showFact();
   $("endChips").innerHTML = r.films && r.films.length ? r.films.map(t => `<span class="chip">${esc(t)}</span>`).join("") : `<span class="note">No films this time.</span>`;
   showNewFilms(g, r);
-  showFirstFinds(g, r);
+  if (!g.offline) showFirstFinds(g, r); else $("endFirst").classList.add("hide");
+  if (g.offline && me) syncOffline();
   $("breakCard").classList.toggle("hide", played < 45 * 60000);
-  if (!me && r.score > 0) local.set("pending", { id: g.id, at: Date.now() });
+  if (!me && !g.offline && r.score > 0) local.set("pending", { id: g.id, at: Date.now() });
   // new personal best: the server knows for accounts, guests are tracked in this browser
   let pb = !!r.new_best, oldBest = r.prev_best;
-  if (!r.saved && r.score > 0) {
+  if (!r.saved && !(r.offline && me) && r.score > 0) {
     const key = "best_" + g.mode, prev = local.get(key, null);
     if (prev === null || r.score > prev) local.set(key, r.score);
     pb = prev !== null && r.score > prev; oldBest = prev;
@@ -1072,6 +1129,7 @@ function renderCta() {
   const c = $("endCta"), r = pending && pending.result;
   if (!r) return;
   if (r.error) { c.innerHTML = `<p style="margin:0">${esc(r.error)}</p>`; return; }
+  if (r.offline) { c.innerHTML = `<p style="margin:0"><b>Played offline.</b> <span style="color:var(--mute)">${me ? "Your score will be saved and go on the leaderboard as soon as you're back online." : "Create an account to save your scores."}</span></p>`; return; }
   if (!me) {
     c.innerHTML = r.score > 0
       ? `<div class="cta"><p><b>Want this on the leaderboard?</b><br><span style="color:var(--mute)">Create an account and your ${r.score} goes on the ${r.mode} minute board.</span></p><button class="btn primary" data-su>Create account</button></div>`
@@ -1510,11 +1568,13 @@ $("suForm").onsubmit = async e => {
 };
 
 async function afterSignIn() {
-  try { me = await rpc("my_profile"); } catch (e) { me = null; }
+  // offline: keep using the profile saved last time, so offline games go to the right account
+  try { me = await rpc("my_profile"); if (me) local.set("me_cache", me); }
+  catch (e) { me = isNetErr(e) ? local.get("me_cache", null) : null; }
   if (me && me.banned) { toast("This account has been suspended."); }
   refreshAll();
   setTimeout(checkStreakLoss, 900);
-  if (me) { await claimPending(); if (!$("end").classList.contains("hide")) renderCta(); }
+  if (me) { await claimPending(); if (!$("end").classList.contains("hide")) renderCta(); syncOffline(); }
 }
 function refreshAll() { renderHdr(); loadBoard(); loadFriends(); pollDuels(); if (pending && !$("end").classList.contains("hide")) renderCta(); }
 auth.onChange(signed => { if (!signed && me) { me = null; refreshAll(); } });
@@ -1563,6 +1623,8 @@ $("legalBack").onclick = () => { sfx.home(); try { history.replaceState(null, ""
 window.addEventListener("hashchange", () => { const k = location.hash.slice(1); if (LEGAL[k]) openLegal(k); });
 
 /* ---------- start up ---------- */
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("/sw.js").catch(() => {});
+offPill();
 (async () => {
   $("setup").classList.toggle("hide", configured);
   renderTimes(); renderHdr();
