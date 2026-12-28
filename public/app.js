@@ -7,7 +7,7 @@ const local = {
   get(k, d) { try { const v = localStorage.getItem("fid_" + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { v == null ? localStorage.removeItem("fid_" + k) : localStorage.setItem("fid_" + k, JSON.stringify(v)); } catch (e) {} },
 };
-const MODES = [1, 5, 10, 15];
+const MODES = [1, 5, 15, 30];
 const AVS = [["a-pop", "#ffd6dc"], ["a-clap", "#d9e4ff"], ["a-reel", "#e3dcff"], ["a-3d", "#1d2333"], ["a-tix", "#fff0c2"], ["a-cam", "#d6f2e4"]];
 const COUNTRIES = ["United Kingdom", "United States", "Ireland", "Canada", "Australia", "New Zealand", "France", "Germany", "Spain", "Italy", "Netherlands", "Belgium", "Sweden", "Norway", "Denmark", "Poland", "Portugal", "India", "Brazil", "Mexico", "South Africa", "Nigeria", "Japan", "Other"];
 const avHtml = (i, cls = "av") => { const a = AVS[i] || AVS[0]; return `<span class="${cls}" style="background:${a[1]}"><svg><use href="#${a[0]}"/></svg></span>`; };
@@ -35,6 +35,7 @@ const S = Object.assign({}, SET_DEFAULTS, local.get("settings", {}));
 const saveSettings = () => local.set("settings", S);
 if (S.calm) document.documentElement.classList.add("calm");
 let mode = S.remember ? (local.get("mode", 1)) : 1, scope = "global", open = false;
+if (!MODES.includes(mode)) mode = 1;
 let fr = { friends: [], incoming: [], outgoing: [] };
 
 /* ---------- header and time pills ---------- */
@@ -645,7 +646,7 @@ async function start() {
   } catch (e) { if (isNetErr(e)) startOffline(); else toast(e.message); } finally { btns.forEach(b => b.disabled = false); }
 }
 // When the countdown warning starts, in seconds, for each round length
-const WARN = { 1: 10, 5: 30, 10: 30, 15: 30 };
+const WARN = { 1: 10, 5: 30, 15: 30, 30: 30 };
 function step() {
   if (!game) return;
   const left = game.end - Date.now(), warn = WARN[game.mode] || 10, secs = Math.ceil(left / 1000);
