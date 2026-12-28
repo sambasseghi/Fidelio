@@ -688,11 +688,21 @@ function renderDaily() {
       ${d.mine && d.mine.rank && !inTop ? `<div class="row dayme" data-name="${esc(me.username)}"><span class="rk">${Number(d.mine.rank).toLocaleString()}</span>${avHtml(me.avatar)}<span class="nm"><span>${esc(me.username)} (you)</span></span><span class="sc">${d.mine.score}</span></div>` : ""}</div>
     ${d.yesterday ? `<p class="note dayy">Yesterday was ${esc(dayName(d.yesterday.category))}. ${esc(d.yesterday.username)} won with ${d.yesterday.score}.</p>` : ""}`;
 }
+// The day's film list, loaded when the window opens so answers are instant from the first keypress
+let dayIds = null;
+function loadDayIds(day) {
+  if (dayIds && dayIds.day === day) return dayIds.p;
+  const get = () => rpc("daily_film_ids").then(ids => new Set(ids || []));
+  const x = dayIds = { day, p: get().catch(() => new Promise(r => setTimeout(r, 1500)).then(get)) };
+  x.p.catch(() => { if (dayIds === x) dayIds = null; });
+  return x.p;
+}
 async function openDaily() {
   if (!navigator.onLine) { toast("The daily challenge needs the internet."); return; }
   if (daily) { renderDaily(); closeAll(); $("dayOv").classList.remove("hide"); }
   await loadDaily();
   if (!daily) { toast("Couldn't load the daily challenge. Try again in a moment."); return; }
+  if (!dayDone()) { loadDayIds(daily.day).catch(() => {}); loadIndex(); }
   renderDaily(); if ($("dayOv").classList.contains("hide")) { closeAll(); $("dayOv").classList.remove("hide"); }
 }
 async function startDaily() {
@@ -703,7 +713,7 @@ async function startDaily() {
     const G = game = { id: g.id, mode: 5, daily: g.day, category: g.category, cat: null, end: Date.parse(g.ends_at) - offset, dur, over: false, count: g.found.length, local: new Set(g.found.map(f => f.id)), pending: new Set() };
     if (!me) local.set("daily", { day: g.day, score: 0 });
     loadIndex();
-    rpc("daily_film_ids").then(ids => { G.cat = new Set(ids || []); }).catch(() => {});
+    loadDayIds(g.day).then(ids => { G.cat = ids; }).catch(() => {});
     $("gCat").textContent = dayName(g.category); $("gCat").classList.remove("hide");
     $("filmCount").textContent = "Only films in the category count";
     $("chips").innerHTML = g.found.map(f => `<span class="chip">${esc(f.title)}</span>`).reverse().join("");
