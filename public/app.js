@@ -621,6 +621,7 @@ async function startOffline() {
   if (!FIDX) { toast("You need to be online once to download the film list. After that you can play offline."); return; }
   const now = Date.now();
   game = { id: crypto.randomUUID(), offline: true, started: now, mode, end: now + mode * 60000, dur: mode * 60000, over: false, count: 0, local: new Set(), order: [], pending: new Set() };
+  $("gCat").classList.add("hide");
   $("filmCount").textContent = "Playing offline";
   $("chips").innerHTML = ""; hidePoster(); $("gPoster").classList.remove("slot"); $("gPoster").innerHTML = ""; $("cnt").textContent = "0"; $("fb").textContent = ""; $("fb").className = "fb";
   $("gIn").value = ""; $("gIn").disabled = false;
@@ -638,6 +639,7 @@ async function start() {
     const offset = Date.parse(g.server_now) - Date.now();
     game = { id: g.id, mode, end: Date.parse(g.ends_at) - offset, dur: mode * 60000, over: false, count: 0, local: new Set(), pending: new Set() };
     loadIndex();
+    $("gCat").classList.add("hide");
     $("filmCount").textContent = `${Number(g.films).toLocaleString()} films to find`;
     $("chips").innerHTML = ""; hidePoster(); $("gPoster").classList.remove("slot"); $("gPoster").innerHTML = ""; $("cnt").textContent = "0"; $("fb").textContent = ""; $("fb").className = "fb";
     $("gIn").value = ""; $("gIn").disabled = false;
@@ -645,6 +647,81 @@ async function start() {
     clearInterval(tick); tick = setInterval(step, 250); step();
   } catch (e) { if (isNetErr(e)) startOffline(); else toast(e.message); } finally { btns.forEach(b => b.disabled = false); }
 }
+/* ---------- daily challenge ----------
+   One category a day for everyone, one 5 minute try, with its own board. New at midnight UK time. */
+let daily = null, dailySeq = 0;
+const DAY_KIND = { best_picture: "Best Picture winners", classic: "Films before 1970", billion: "Billion dollar films", marvel: "Marvel films", dc: "DC films",
+  franchise: "Franchise films", sequels: "Sequels", foreign: "Foreign language films", bw: "Black and white films", "genre:Animation": "Animated films", "genre:Science Fiction": "Sci fi films" };
+// "genre:Horror,decade:1980" reads as "1980s horror films"
+const dayName = c => {
+  const parts = c.split(","), era = parts.find(x => x.startsWith("decade:")), rest = parts.filter(x => x !== era);
+  const kind = x => DAY_KIND[x] || `${x.split(":")[1]} films`;
+  let t = rest.length === 2 && rest.includes("sequels") ? kind(rest.find(x => x !== "sequels")).replace(/ films$/, " sequels") : rest.length ? kind(rest[0]) : "films";
+  return era ? `${era.slice(7)}s ${t.toLowerCase()}` : t;
+};
+// guests get one go too, remembered in this browser
+const guestDay = () => { const d = local.get("daily", null); return !me && d && daily && d.day === daily.day ? d : null; };
+const dayDone = () => daily && (daily.mine ? !daily.mine.active : !!guestDay());
+const dayScore = () => daily.mine ? daily.mine.score : (guestDay() || {}).score || 0;
+const untilNext = () => { const m = Math.max(1, Math.ceil((daily.endsAt - Date.now()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
+async function loadDaily() {
+  if (!configured) return;
+  const seq = ++dailySeq;
+  try { const d = await rpc("daily_info"); if (seq !== dailySeq) return; daily = d; daily.endsAt = Date.now() + d.ends_in * 1000; } catch (e) { return; }
+  renderDailyBtn();
+}
+function renderDailyBtn() {
+  const b = $("dailyBtn"); if (!daily) { b.classList.add("hide"); return; }
+  const n = dayScore();
+  $("dailyTxt").innerHTML = `Daily challenge<small>${esc(dayName(daily.category))}${dayDone() ? ` · you got ${n}` : daily.mine ? " · still running" : ""}</small>`;
+  b.classList.toggle("done", !!dayDone()); b.classList.remove("hide");
+}
+function renderDaily() {
+  const d = daily, done = dayDone(), n = dayScore(), inTop = d.top.some(x => x.is_me);
+  $("dayBox").innerHTML = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
+    <p class="dayk">Daily challenge</p><h2 class="dayt">${esc(dayName(d.category))}</h2>
+    ${done
+      ? `<p class="dayd">You named <b>${n}</b> film${n === 1 ? "" : "s"} today${d.mine && d.mine.rank ? `, which puts you <b>#${Number(d.mine.rank).toLocaleString()}</b> of ${Number(d.total).toLocaleString()}` : ""}. The next one starts in ${untilNext()}.</p>${!me && n ? `<button class="btn primary daygo" data-su>Create account to save it</button>` : ""}`
+      : `<p class="dayd">Name as many as you can in ${d.minutes} minutes. Everyone gets the same category and one try, so make it count. It ends in ${untilNext()}.</p><button class="btn primary daygo" id="dayGo">${d.mine ? "Carry on playing" : "Start challenge"}</button>${me ? "" : `<p class="note dayn">You can play as a guest. You'll need an account to get on today's board.</p>`}`}
+    <h3 class="dayh">Today's board</h3>
+    <div class="daylist">${d.top.length ? d.top.map(p => `<div class="row ${MED[p.rank] ? "r" + p.rank : ""}" data-name="${esc(p.username)}"><span class="rk">${p.rank}</span>${avHtml(p.avatar)}<span class="nm"><span>${esc(p.username)}${p.is_me ? " (you)" : ""}</span></span><span class="sc">${p.score}</span></div>`).join("") : empty("Nobody has played yet. Be the first.")}
+      ${d.mine && d.mine.rank && !inTop ? `<div class="row dayme" data-name="${esc(me.username)}"><span class="rk">${Number(d.mine.rank).toLocaleString()}</span>${avHtml(me.avatar)}<span class="nm"><span>${esc(me.username)} (you)</span></span><span class="sc">${d.mine.score}</span></div>` : ""}</div>
+    ${d.yesterday ? `<p class="note dayy">Yesterday was ${esc(dayName(d.yesterday.category))}. ${esc(d.yesterday.username)} won with ${d.yesterday.score}.</p>` : ""}`;
+}
+async function openDaily() {
+  if (!navigator.onLine) { toast("The daily challenge needs the internet."); return; }
+  if (daily) { renderDaily(); closeAll(); $("dayOv").classList.remove("hide"); }
+  await loadDaily();
+  if (!daily) { toast("Couldn't load the daily challenge. Try again in a moment."); return; }
+  renderDaily(); if ($("dayOv").classList.contains("hide")) { closeAll(); $("dayOv").classList.remove("hide"); }
+}
+async function startDaily() {
+  const b = $("dayGo"); if (b) b.disabled = true;
+  streak = 0; audio();
+  try {
+    const g = await rpc("start_daily"), offset = Date.parse(g.server_now) - Date.now(), dur = 5 * 60000;
+    const G = game = { id: g.id, mode: 5, daily: g.day, category: g.category, cat: null, end: Date.parse(g.ends_at) - offset, dur, over: false, count: g.found.length, local: new Set(g.found.map(f => f.id)), pending: new Set() };
+    if (!me) local.set("daily", { day: g.day, score: 0 });
+    loadIndex();
+    rpc("daily_film_ids").then(ids => { G.cat = new Set(ids || []); }).catch(() => {});
+    $("gCat").textContent = dayName(g.category); $("gCat").classList.remove("hide");
+    $("filmCount").textContent = "Only films in the category count";
+    $("chips").innerHTML = g.found.map(f => `<span class="chip">${esc(f.title)}</span>`).reverse().join("");
+    hidePoster(); $("gPoster").classList.remove("slot"); $("gPoster").innerHTML = ""; $("cnt").textContent = G.count; $("fb").textContent = ""; $("fb").className = "fb";
+    $("gIn").value = ""; $("gIn").disabled = false;
+    closeAll(); show("game"); $("gIn").focus();
+    clearInterval(tick); tick = setInterval(step, 250); step();
+  } catch (e) { toast(isNetErr(e) ? "The daily challenge needs the internet." : e.message); await loadDaily(); if (daily) renderDaily(); }
+}
+$("dailyBtn").onclick = () => { sfx.join(); openDaily(); };
+$("dayOv").addEventListener("click", e => {
+  const t = e.target;
+  if (t.closest("[data-close]")) { sfx.close(); closeAll(); }
+  else if (t.closest("#dayGo")) { sfx.start(); startDaily(); }
+  else if (t.closest(".row")) { sfx.profile(); openProfile(t.closest(".row").dataset.name); }
+  else if (t === $("dayOv")) closeAll();
+});
+
 // When the countdown warning starts, in seconds, for each round length
 const WARN = { 1: 10, 5: 30, 15: 30, 30: 30 };
 function step() {
@@ -691,6 +768,7 @@ function showResult(v, r, g, id) {
     showPoster(r.title, id);
   } else if (r.status === "dup") { fb.textContent = `Already got ${r.title}`; fb.className = "fb dup"; sfx.dup(); hidePoster(); }
   else if (r.status === "none") { fb.textContent = `"${v.trim()}" isn't on our film list`; fb.className = "fb no"; sfx.wrong(); hidePoster(); }
+  else if (r.status === "notcat") { fb.textContent = `${r.title} isn't in today's category`; fb.className = "fb no"; sfx.wrong(); hidePoster(); }
   else if (r.status === "over") { finish(true); }
   if (typeof r.count === "number" && r.count >= g.count) { g.count = r.count; $("cnt").textContent = r.count; }
 }
@@ -764,7 +842,7 @@ $("gIn").addEventListener("input", () => {
   if (!FIDX) { autoT = setTimeout(() => autoCheck(v, false), 150); return; }
   const e = FIDX.get(fkey(v));
   if (!e) return;
-  const wait = e[1], id = filmsFor(fkey(v)).find(x => !g.local.has(x));
+  const wait = e[1], id = filmsFor(fkey(v)).find(x => !g.local.has(x) && (!g.category || (g.cat && g.cat.has(x)))); // not in the day's category: Enter still checks it
   // already got every film with this name, so they're probably typing a sequel: leave the box alone
   if (id == null) return;
   // a well known longer title starts the same way, like Alien and Aliens, so give them a moment
@@ -778,8 +856,9 @@ $("gForm").onsubmit = e => {
   if (!v.trim() || !game || game.over) return;
   const g = game;
   // already found: say so, but leave what they typed in the box
-  const known = FIDX && filmsFor(fkey(v));
-  if (known && known.every(x => g.local.has(x))) { showResult(v, { status: "dup", title: FTITLE.get(known[0]) || v.trim() }, g); return; }
+  let known = FIDX && filmsFor(fkey(v));
+  if (known && g.category) known = g.cat ? known.filter(x => g.cat.has(x)) : null;
+  if (known && known.length && known.every(x => g.local.has(x))) { showResult(v, { status: "dup", title: FTITLE.get(known[0]) || v.trim() }, g); return; }
   if (g.offline) {
     const id = known && known.find(x => !g.local.has(x));
     if (id != null) { accept(v, id, g); return; }
@@ -808,9 +887,11 @@ async function finish(timeUp) {
     catch (e) { r = { score: g.count, mode: g.mode, films: [], saved: false, error: e.message }; }
   }
   pending = { id: g.id, mode: g.mode, score: r.score, result: r };
-  $("endLbl").textContent = timeUp ? "Time's up" : "Game over";
+  $("endLbl").textContent = g.daily ? "Daily challenge" : timeUp ? "Time's up" : "Game over";
+  $("again").textContent = g.daily ? "Play a normal round" : "Play again";
+  if (g.daily) { if (!me) local.set("daily", { day: g.daily, score: r.score }); loadDaily(); }
   $("endScore").textContent = r.score;
-  $("endSub").textContent = `film${r.score === 1 ? "" : "s"} in ${g.mode} minute${g.mode > 1 ? "s" : ""}`;
+  $("endSub").textContent = `film${r.score === 1 ? "" : "s"} in ${g.mode} minute${g.mode > 1 ? "s" : ""}${g.daily ? ` · ${dayName(g.category)}` : ""}`;
   showFact();
   $("endChips").innerHTML = r.films && r.films.length ? r.films.map(t => `<span class="chip">${esc(t)}</span>`).join("") : `<span class="note">No films this time.</span>`;
   showNewFilms(g, r);
@@ -820,7 +901,7 @@ async function finish(timeUp) {
   if (!me && !g.offline && r.score > 0) local.set("pending", { id: g.id, at: Date.now() });
   // new personal best: the server knows for accounts, guests are tracked in this browser
   let pb = !!r.new_best, oldBest = r.prev_best;
-  if (!r.saved && !(r.offline && me) && r.score > 0) {
+  if (!g.daily && !r.saved && !(r.offline && me) && r.score > 0) {
     const key = "best_" + g.mode, prev = local.get(key, null);
     if (prev === null || r.score > prev) local.set(key, r.score);
     pb = prev !== null && r.score > prev; oldBest = prev;
@@ -1131,6 +1212,12 @@ function renderCta() {
   if (!r) return;
   if (r.error) { c.innerHTML = `<p style="margin:0">${esc(r.error)}</p>`; return; }
   if (r.offline) { c.innerHTML = `<p style="margin:0"><b>Played offline.</b> <span style="color:var(--mute)">${me ? "Your score will be saved and go on the leaderboard as soon as you're back online." : "Create an account to save your scores."}</span></p>`; return; }
+  if (r.daily) {
+    c.innerHTML = !me && r.score > 0
+      ? `<div class="cta"><p><b>Want this on today's board?</b><br><span style="color:var(--mute)">Create an account and your ${r.score} goes on the daily challenge board.</span></p><button class="btn primary" data-su>Create account</button></div>`
+      : `<div class="cta"><p style="margin:0">${r.rank ? `<b>You're #${Number(r.rank).toLocaleString()} of ${Number(r.total).toLocaleString()} today.</b> ` : ""}<span style="color:var(--mute)">A new challenge starts at midnight.</span></p><button class="btn" data-daily>See today's board</button></div>`;
+    return;
+  }
   if (!me) {
     c.innerHTML = r.score > 0
       ? `<div class="cta"><p><b>Want this on the leaderboard?</b><br><span style="color:var(--mute)">Create an account and your ${r.score} goes on the ${r.mode} minute board.</span></p><button class="btn primary" data-su>Create account</button></div>`
@@ -1139,16 +1226,23 @@ function renderCta() {
   }
   c.innerHTML = r.best ? `<p style="margin:0"><b>Score saved.</b> Your best is ${r.best}, which ranks you #${Number(r.rank).toLocaleString()} of ${Number(r.total).toLocaleString()} on the ${r.mode} minute board.</p>` : `<p style="margin:0;color:var(--mute)">Name at least one film to get on the board.</p>`;
 }
-$("endBtn").onclick = () => { sfx.stop(); finish(false); };
+$("endCta").addEventListener("click", e => { if (e.target.closest("[data-daily]")) { sfx.join(); openDaily(); } });
+$("endBtn").onclick = () => {
+  const b = $("endBtn");
+  // the daily challenge is one try only, so a stray tap mustn't end it
+  if (game && game.daily && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tap again to end"; setTimeout(() => { delete b.dataset.sure; b.textContent = "End game"; }, 3000); return; }
+  delete b.dataset.sure; b.textContent = "End game";
+  sfx.stop(); finish(false);
+};
 $("again").onclick = () => { sfx.start(); start(); };
 $("playBtn").onclick = () => { sfx.start(); start(); };
-const goHome = () => { sfx.home(); show("home"); loadBoard(); };
+const goHome = () => { sfx.home(); show("home"); loadBoard(); loadDaily(); };
 $("homeBtn").onclick = goHome;
 $("homeIcon").onclick = goHome;
 $("share").onclick = async () => {
   sfx.share();
   if (!pending) return;
-  const t = `I named ${pending.score} film${pending.score === 1 ? "" : "s"} in ${pending.mode} minute${pending.mode > 1 ? "s" : ""} on Fidelio. Can you beat me? ${location.origin}`;
+  const t = `I named ${pending.score} film${pending.score === 1 ? "" : "s"} in ${pending.mode} minute${pending.mode > 1 ? "s" : ""} on Fidelio${pending.result.daily ? `'s daily challenge (${dayName(pending.result.category)})` : ""}. Can you beat me? ${location.origin}`;
   try { await navigator.clipboard.writeText(t); $("share").textContent = "Copied"; } catch (e) { $("share").textContent = "Copy failed"; }
   setTimeout(() => $("share").textContent = "Share score", 1800);
 };
@@ -1160,8 +1254,9 @@ async function claimPending() {
   try {
     const r = await rpc("claim_game", { p_game: p.id });
     if (r.claimed && r.score > 0) {
-      toast(`Your score of ${r.score} is now on the ${r.mode} minute board`);
+      toast(r.daily ? `Your score of ${r.score} is now on today's challenge board` : `Your score of ${r.score} is now on the ${r.mode} minute board`);
       loadBoard();
+      if (r.daily) { await loadDaily(); if (pending && pending.id === p.id && daily && daily.mine) { pending.result = { ...pending.result, rank: daily.mine.rank, total: daily.total }; renderCta(); } return; }
       if (pending && pending.id === p.id) {
         const m = await rpc("leaderboard_meta", { p_mode: r.mode, p_country: null });
         if (m && m.me) pending.result = { ...pending.result, best: m.me.score, rank: m.me.rank, total: m.total };
@@ -1577,10 +1672,14 @@ async function afterSignIn() {
   setTimeout(checkStreakLoss, 900);
   if (me) { await claimPending(); if (!$("end").classList.contains("hide")) renderCta(); syncOffline(); }
 }
-function refreshAll() { renderHdr(); loadBoard(); loadFriends(); pollDuels(); if (pending && !$("end").classList.contains("hide")) renderCta(); }
+function refreshAll() { renderHdr(); loadBoard(); loadDaily(); loadFriends(); pollDuels(); if (pending && !$("end").classList.contains("hide")) renderCta(); }
 auth.onChange(signed => { if (!signed && me) { me = null; refreshAll(); } });
 setInterval(() => { if (me && document.visibilityState === "visible") loadFriends(); }, 60000);
-document.addEventListener("visibilitychange", () => { if (me && document.visibilityState === "visible") loadFriends(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (me) loadFriends();
+  if (daily && Date.now() > daily.endsAt) loadDaily(); // a new day has started since the page was last open
+});
 
 /* ---------- legal pages ---------- */
 const CONTACT = `<p>Owner: Sam<br>Email: <a href="mailto:sambasseghi@yahoo.com">sambasseghi@yahoo.com</a></p>`;
@@ -1630,7 +1729,7 @@ offPill();
   $("setup").classList.toggle("hide", configured);
   renderTimes(); renderHdr();
   const redirect = configured ? auth.readRedirect() : null;
-  if (configured && auth.signedIn) await afterSignIn(); else loadBoard();
+  if (configured && auth.signedIn) await afterSignIn(); else { loadBoard(); loadDaily(); }
   loadIndex();
   if (redirect && redirect.error) toast(redirect.error);
   else if (redirect && redirect.type === "recovery") openM("reset");
