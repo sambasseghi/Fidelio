@@ -765,3 +765,7 @@ html.calm .flip-in { transition: none !important; }
 .cbar { display: block; height: 4px; margin: 0 0 10px; border-radius: 2px; background: #3b2819; overflow: hidden; } .cbar i { display: block; height: 100%; border-radius: 2px; background: var(--brass); } .cgroup.full .cbar i { background: var(--bulb); }
 .cgroup .extra { display: none; } .cgroup.open .extra { display: block; } .cgroup > .link { min-height: 40px; padding: 0; margin-top: 4px; }
 .scred:empty { display: none; }
+/* Coins in the top bar */
+.hcoin { display: flex; flex: none; align-items: center; gap: 5px; min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--bulb); font: 600 15px/1 Inter, sans-serif; cursor: pointer; } .hcoin:hover b { text-decoration: underline; } .hcoin.hide { display: none; }
+.adm { display: inline-flex; align-items: center; text-decoration: none; } .adm.slim { display: none; } #out { white-space: nowrap; }
+@media (max-width: 520px) { .adm.wide { display: none; } .adm.slim { display: inline-flex; } #hdr { max-width: 100%; } #hdr .hrow { gap: 4px; max-width: 100%; } #hdr .who { min-width: 0; } #hdr .who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #hdr #out { flex: none; } }

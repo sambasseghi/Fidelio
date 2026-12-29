@@ -25,6 +25,9 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   }
   function renderPacksBtn() {
     const b = $("packsBtn"); if (!configured) return;
+    // coins in the top bar, shortened once they'd take up too much room
+    const h = $("coinBtn");
+    if (h && packs) { const n = packs.coins; h.innerHTML = `${coinIco}<b>${n < 100000 ? num(n) : new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n)}</b>`; h.title = nCoins(n); h.setAttribute("aria-label", `${nCoins(n)}. Open film packs`); h.classList.remove("hide"); }
     const free = !packs || packs.free, news = packs && packs.news;
     $("packsTxt").innerHTML = `Film packs<small>${news ? `${news} market update${news === 1 ? "" : "s"}` : free ? "Free pack ready" : nCoins(packs.coins)}</small>`;
     b.classList.toggle("ready", !!(packs && (packs.free || news))); b.classList.remove("hide");

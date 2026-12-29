@@ -139,13 +139,14 @@ const streakPill = () => me && me.streak > 0
   ? `<span class="streak ${me.played_today ? "" : "risk"} ${streakIcon(me.streak).m ? "has-ms" : ""}" title="${me.played_today ? `${me.streak} day streak. You've played today.` : `${me.streak} day streak. Play a full game today to keep it.`}">${streakIcon(me.streak).html}${me.streak}</span>` : "";
 const renderHdr = () => {
   $("hdr").innerHTML = (me
-    ? `<div class="hrow">${me.is_admin ? `<a class="link" href="admin.html" style="display:inline-flex;align-items:center;text-decoration:none">Admin</a>` : ""}<button class="who" id="meBtn" aria-label="Your profile" style="display:flex;align-items:center;gap:8px">${avHtml(me.avatar)}<b>${esc(me.username)}</b>${streakPill()}</button><button class="link" id="out">Sign out</button></div>`
+    ? `<div class="hrow">${me.is_admin ? `<a class="link adm wide" href="admin.html">Admin</a>` : ""}<button type="button" class="hcoin hide" id="coinBtn"></button><button class="who" id="meBtn" aria-label="Your profile" style="display:flex;align-items:center;gap:8px">${avHtml(me.avatar)}<b>${esc(me.username)}</b>${streakPill()}</button><button class="link" id="out">Sign out</button></div>`
     : `<div class="hrow"><button class="link" data-si>Sign in</button><button class="btn primary" data-su>Create account</button></div>`)
-    + `<div class="hrow"><button class="btn" id="frBtn">Friends${me && fr.incoming.length ? `<span class="badge">${fr.incoming.length}</span>` : ""}</button><button class="btn gear" id="setBtn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button></div>`;
+    + `<div class="hrow">${me && me.is_admin ? `<a class="link adm slim" href="admin.html">Admin</a>` : ""}<button class="btn" id="frBtn">Friends${me && fr.incoming.length ? `<span class="badge">${fr.incoming.length}</span>` : ""}</button><button class="btn gear" id="setBtn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button></div>`;
   $("frBtn").onclick = openFr;
   $("setBtn").onclick = () => { spinGear(); openSettings(); };
   if (me) {
     $("meBtn").onclick = () => { sfx.profile(); openProfile(me.username); };
+    $("coinBtn").onclick = () => { sfx.join(); openPacks(); }; renderPacksBtn();
     $("out").onclick = async () => { await auth.signOut(); me = null; local.set("me_cache", null); refreshAll(); toast("You're signed out"); };
   }
 };
@@ -761,7 +762,7 @@ $("dayOv").addEventListener("click", e => {
 });
 
 /* ---------- film packs and the market: see packs.js ---------- */
-const { loadPacks, openPacks, checkFree, gotCoins, canBuy, coinIco, nCoins } = initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audio, tone, noise, configured, isNetErr,
+const { loadPacks, renderPacksBtn, openPacks, checkFree, gotCoins, canBuy, coinIco, nCoins } = initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audio, tone, noise, configured, isNetErr,
   openFilm: (id, img) => openFilm(id, img), openProfile: n => openProfile(n), getMe: () => me });
 
 // When the countdown warning starts, in seconds, for each round length
