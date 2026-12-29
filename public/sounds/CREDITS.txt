@@ -1,0 +1,13 @@
+Every sound in this folder is CC0 1.0 (public domain): free for any use, no credit needed. Thank you anyway to:
+
+SoundKit by Soundza, github.com/soundza/soundkit
+  whoosh, swish, purse, till, bronze, silver, gold, brass, victory, crash, crash2, boom, cymbalrise, tension,
+  strings, crashrise, drumroll, curtain, crowd, camera, powerdown, beeps, braam, sparkle, hammer
+Kenney, kenney.nl (Casino Audio and RPG Audio)
+  slide1, slide2, slide3, place1, place2, shove, chip, takeout, coins, thud
+Versilian Studios Chamber Orchestra 2 Community Edition, recorded by Sam Gossner and Simon Dalzell
+  drum1, drum2, drum3
+Freesound and OpenGameArt authors, through github.com/ChrisWu132/game-sfx
+  match, fire
+
+They were trimmed and levelled for Fidelio.

@@ -222,10 +222,9 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   }
 
   /* ---------- sounds ----------
-     The tear and the burst of light are here. Everything else is in packsound.js. */
+     The tear and the burst of light are here. Everything else is a recording, played by packsound.js. */
   const A = f => (...a) => { const c = audio(); if (c) f(c, ...a); };
-  const snd = Object.assign(makePackSound(audio, () => S.fx * S.fx * .95), {
-    rustle: A(c => { for (let i = 0; i < 5; i++) noise(c, { at: i * .05 + Math.random() * .03, dur: .06, gain: .05, freq: 3200 + Math.random() * 3000, q: .8 }); }),
+  const snd = Object.assign(makePackSound(audio, () => S.fx * S.fx * .66), {
     // foil giving way, a bit higher as it goes
     rip: A((c, p, v) => { noise(c, { dur: .05 + v * .05, gain: .1 + v * .12, freq: 1500 + p * 2600 + Math.random() * 900, sweep: 4200 + p * 3000, q: .9 }); if (Math.random() < .5) noise(c, { at: .015, dur: .02, gain: .16, freq: 6500, q: 2 }); }),
     burst: A(c => { noise(c, { dur: .5, gain: .26, freq: 1400, sweep: 7500, q: .6 }); tone(c, { f: 120, f2: 42, dur: .7, gain: .26 }); tone(c, { f: 784, at: .04, dur: .9, gain: .05, type: "triangle" }); tone(c, { f: 1174.7, at: .1, dur: .9, gain: .04, type: "triangle" }); }),
@@ -293,13 +292,13 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     const cue = (tl, f, at) => tl.call(() => { if (!run.off && !run.skip) f(); }, null, at);
 
     // it drops in
-    snd.rustle(); snd.arrive(); g.from(s, { y: y0 + 2.4, rz: .5, duration: .75, ease: "back.out(1.25)" });
+    snd.arrive(); g.from(s, { y: y0 + 2.4, rz: .5, duration: .75, ease: "back.out(1.25)" });
     const rip = $("shRip"); rip.classList.remove("hide");
     const wide = () => s.height * .65, tearY = () => H() / 2 - (s.y + .74) * unit(), leftX = () => W() / 2 - wide() / 2;
     let res = null, asked = null, done = false, lastTick = 0, cols = ["#ffe08a", "#fff", "#f0c04c"];
     const ask = () => asked = asked || get().then(r => { res = got(r); cols = SPARK[r.card.tier]; if (!run.off) g.to(s.glow, { 0: LIGHT[r.card.tier][0], 1: LIGHT[r.card.tier][1], 2: LIGHT[r.card.tier][2], duration: .35 }); return r; });
     const setTear = v => {
-      v = Math.min(v, res ? 1 : .82); if (v <= s.tear) return; const step = v - s.tear; s.tear = v; s.glowA = .35 + v * .8;
+      if (v <= s.tear) return; const step = v - s.tear; s.tear = v; s.glowA = .35 + v * .85;
       if (v - lastTick > .028) { lastTick = v; snd.rip(v, Math.min(1, step * 14)); buzz(7); }
       fx.tear(s.dir > 0 ? leftX() + wide() * v : leftX() + wide() * (1 - v), tearY(), s.dir, cols, 3);
     };
@@ -308,11 +307,12 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     $("shSkip").onclick = skip; $("shSkip").classList.remove("hide");
     await new Promise(next => {
       const finish = opened = async () => {
-        if (done) return; done = true; rip.classList.add("hide"); s.puff = .5; s.tx = s.ty = 0;
-        ask().catch(() => {});
-        const o = { v: s.tear }; const go = to => new Promise(r => { if (run.skip) { r(); return; } const tw = g.to(o, { v: to, duration: Math.max(.12, (to - o.v) * .8), ease: "power1.in", onUpdate: () => setTear(o.v), onComplete: r }); run.jump = () => { tw.kill(); r(); }; });
-        run.kill.push(() => g.killTweensOf(o));
-        await go(.8); try { await asked; } catch (e) { fail(e); return; } if (run.off) return; o.v = s.tear; await go(1); if (!run.off) next();
+        if (done) return; done = true; rip.classList.add("hide"); s.tx = s.ty = 0;
+        const squeeze = g.to(s, { puff: 1.1, duration: .16, ease: "sine.inOut", yoyo: true, repeat: -1 }); run.kill.push(() => squeeze.kill());
+        try { await ask(); } catch (e) { squeeze.kill(); fail(e); return; }
+        squeeze.kill(); if (run.off) return; if (run.skip) { next(); return; }
+        const o = { v: 0 }, tw = g.to(o, { v: 1, duration: .5, ease: "sine.in", onUpdate: () => setTear(o.v), onComplete: next }); run.kill.push(() => tw.kill());
+        run.jump = () => { tw.kill(); next(); };
       };
       // one click or tap on the pack opens it. Until then it leans towards the pointer.
       const at = e => { const b = el.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
@@ -331,7 +331,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     el.style.setProperty("--glow", `rgb(${LIGHT[c.tier].map(v => Math.round(v * 255)).join()})`);
     let tl = g.timeline();
     cue(tl, () => { snd.burst(); buzz([18, 30, 40]); fx.burst(cx(), tearY(), colours, 60, 13); fx.ring(cx(), tearY(), colours[0], s.height * .8, 10); }, 0);
-    tl.to(s, { fly: 1, duration: .7, ease: "power1.in" }, 0).to(s, { strip: 0, duration: .01 }, .7).fromTo(s, { glowA: 1.2 }, { glowA: 2.1, duration: .18 }, 0).to(s, { glowA: 1.3, duration: .5 }, .2)
+    tl.to(s, { fly: 1, duration: .6, ease: "none" }, 0).to(s, { strip: 0, duration: .01 }, .6).fromTo(s, { glowA: 1.2 }, { glowA: 2.1, duration: .18 }, 0).to(s, { glowA: 1.3, duration: .5 }, .2)
       .to(s, { height: s.height * .97, duration: .08, yoyo: true, repeat: 1 }, 0).to(s, { float: 0, duration: .3 }, 0).to(".pshow .sbg", { opacity: 1, duration: .4 }, 0);
     cue(tl, () => snd.rise(c.tier), .3);
     tl.fromTo(cd, { y: s.height * .06, scale: .97 }, { y: up, duration: .95, ease: "power2.inOut" }, .32);
@@ -363,11 +363,11 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     tl.fromTo(".spool", { opacity: 0, scale: .3 }, { opacity: 1, scale: 1, duration: .4, ease: "power2.out" }, .85);
     const lines = [["Tonight, a film from", c.year], ["In the world of", c.genre], ["Directed by", c.director]].filter(l => l[1]);
     lines.forEach(([a, b], i) => { cue(tl, () => { cr.innerHTML = `<small>${a}</small>${esc(String(b))}`; g.fromTo(cr, { opacity: 0, scale: 1.35 }, { opacity: 1, scale: 1, duration: .4, ease: "power3.out" }); snd.credit(i, lines.length); fx.ring(cx(), mid(), "#ffcf7a", 260, 5, .6); }, t + .3); t += 1.15; });
-    t += .3; cue(tl, () => { snd.roll(1.1); g.to(cr, { opacity: 0, duration: .25 }); }, t); tl.to(".spool", { scale: .55, duration: 1, ease: "power1.in" }, t).fromTo([q(".l"), q(".r")], { x: 0 }, { x: 3, immediateRender: false, duration: .05, repeat: 19, yoyo: true }, t); t += 1.08;
+    t += .3; cue(tl, () => { snd.roll(1.08); g.to(cr, { opacity: 0, duration: .25 }); }, t); tl.to(".spool", { scale: .55, duration: 1, ease: "power1.in" }, t).fromTo([q(".l"), q(".r")], { x: 0 }, { x: 3, immediateRender: false, duration: .05, repeat: 19, yoyo: true }, t); t += 1.08;
     cue(tl, () => { run.heard = true; snd.fanfare(); flash(1, .8); buzz([40, 40, 90]); fx.burst(cx(), mid(), colours, 150, 20); fx.ring(cx(), mid(), "#ffd98a", H() * .8, 22, 1); el.classList.add("lit"); }, t);
     tl.set(".spool", { opacity: 0 }, t).to(".scurt.l", { xPercent: -84, duration: .85, ease: "power4.out" }, t).to(".scurt.r", { xPercent: 84, duration: .85, ease: "power4.out" }, t).to(".sbeam", { opacity: 1, duration: .3 }, t).to("#packShow .srays", { opacity: 1, duration: .5 }, t);
     tl.fromTo(cd, { scale: .5 }, { scale: 1.16, duration: .75, ease: "power3.out", immediateRender: false }, t).fromTo(turn, { rotateY: -540 }, { rotateY: 180, duration: 1.35, ease: "power3.out", immediateRender: false }, t).to(cd, { scale: 1, duration: .6, ease: "power2.inOut" }, t + .75);
-    for (let i = 0; i < 11; i++) cue(tl, () => { const s = Math.random() < .5; fx.flash(s ? Math.random() * W() * .25 : W() * (.75 + Math.random() * .25), H() * (.35 + Math.random() * .5), 90 + Math.random() * 90); snd.camera(s ? -.8 : .8); }, t + .25 + i * .15);
+    for (let i = 0; i < 11; i++) cue(tl, () => { const s = i % 4 < 2; fx.flash(s ? Math.random() * W() * .25 : W() * (.75 + Math.random() * .25), H() * (.35 + Math.random() * .5), 90 + Math.random() * 90); if (i % 2 === 0) snd.camera(s ? -.8 : .8); }, t + .25 + i * .15);
     cue(tl, () => confetti(), t + .25);
     await play(tl); if (run.skip && !run.off) { el.classList.add("lit"); g.set(".scurt.l", { xPercent: -84 }); g.set(".scurt.r", { xPercent: 84 }); g.set(".spool, .scred", { opacity: 0 }); }
   }
