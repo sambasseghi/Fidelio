@@ -3,7 +3,7 @@
 // straight away, and the saved copy is only used offline. Fonts and the scroll script never
 // change, so they come from the saved copy first.
 const CACHE = "fidelio-v1";
-const SHELL = ["/", "/theme.css", "/config.js", "/client.js", "/app.js", "/fx.js", "/facts.js",
+const SHELL = ["/", "/theme.css", "/config.js", "/client.js", "/app.js", "/packs.js", "/pack3d.js", "/fx.js", "/facts.js",
   "/vendor/gsap.min.js", "/vendor/SplitText.min.js", "/favicon.svg", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 const FOREVER = ["https://fonts.googleapis.com/", "https://fonts.gstatic.com/", "https://unpkg.com/"];
 

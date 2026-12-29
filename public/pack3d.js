@@ -1,0 +1,247 @@
+// The film pack, drawn in 3D: a foil wrapper with a crimped top and bottom, real reflections,
+// and a top strip that peels away as it's torn. Plain WebGL, no library.
+const W = 1.3, H = 2, TEAR = .875;
+
+/* ---------- the artwork ---------- */
+let artCache = null;
+const star = (x, cx, cy, r, light, dark) => {
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, b = a + Math.PI / 5, ra = i % 2 ? r * .4 : r, rb = i % 2 ? r : r * .4;
+    x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * ra, cy + Math.sin(a) * ra); x.lineTo(cx + Math.cos(b) * rb, cy + Math.sin(b) * rb); x.closePath();
+    x.fillStyle = i % 2 ? light : dark; x.fill(); x.strokeStyle = x.fillStyle; x.lineWidth = 1; x.stroke();
+  }
+};
+// A stepped cinema frame, like the front of an old picture house
+const deco = (x, l, t, r, b, s) => {
+  x.beginPath();
+  x.moveTo(l + 2 * s, t); x.lineTo(r - 2 * s, t); x.lineTo(r - 2 * s, t + s); x.lineTo(r - s, t + s); x.lineTo(r - s, t + 2 * s); x.lineTo(r, t + 2 * s);
+  x.lineTo(r, b - 2 * s); x.lineTo(r - s, b - 2 * s); x.lineTo(r - s, b - s); x.lineTo(r - 2 * s, b - s); x.lineTo(r - 2 * s, b);
+  x.lineTo(l + 2 * s, b); x.lineTo(l + 2 * s, b - s); x.lineTo(l + s, b - s); x.lineTo(l + s, b - 2 * s); x.lineTo(l, b - 2 * s);
+  x.lineTo(l, t + 2 * s); x.lineTo(l + s, t + 2 * s); x.lineTo(l + s, t + s); x.lineTo(l + 2 * s, t + s); x.closePath();
+};
+const spaced = (x, s, cx, y, gap) => { const w = [...s].map(c => x.measureText(c).width), tot = w.reduce((a, b) => a + b, 0) + gap * (s.length - 1); let p = cx - tot / 2; x.textAlign = "left"; [...s].forEach((c, i) => { x.fillText(c, p, y); p += w[i] + gap; }); };
+const mk = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")]; };
+
+export async function packArt() {
+  if (artCache) return artCache;
+  try { await Promise.all([document.fonts.load('60px "Italiana"'), document.fonts.load('60px "Bebas Neue"')]); } catch (e) {}
+  const w = 1024, h = 1576, [c, x] = mk(w, h), [m, y] = mk(w, h), cx = w / 2, cy = 690, gold = "#e9b95a";
+  // colour: deep velvet red
+  const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#7d0b1c"); g.addColorStop(.42, "#c3122b"); g.addColorStop(1, "#4d0612"); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  y.fillStyle = "#000"; y.fillRect(0, 0, w, h);
+  // both canvases get the gold work, the second one says where the foil is
+  const both = f => { f(x, gold); f(y, "#fff"); };
+  // a sunburst from behind the star
+  for (let i = 0; i < 48; i++) {
+    const a = i / 48 * Math.PI * 2, d = Math.PI / 48 * (i % 2 ? .22 : .5), R = 1300;
+    x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a - d) * R, cy + Math.sin(a - d) * R); x.lineTo(cx + Math.cos(a + d) * R, cy + Math.sin(a + d) * R); x.closePath();
+    x.fillStyle = i % 2 ? "rgba(233,185,90,.75)" : "rgba(40,0,8,.38)"; x.fill();
+    if (i % 2) { y.beginPath(); y.moveTo(cx, cy); y.lineTo(cx + Math.cos(a - d) * R, cy + Math.sin(a - d) * R); y.lineTo(cx + Math.cos(a + d) * R, cy + Math.sin(a + d) * R); y.closePath(); y.fillStyle = "#bbb"; y.fill(); }
+  }
+  // plain red outside the frame
+  [[x, g], [y, "#000"]].forEach(([k, f]) => { k.save(); k.beginPath(); k.rect(0, 0, w, h); deco2(k); k.fillStyle = f; k.fill("evenodd"); k.restore(); });
+  function deco2(k) { const s = 26, l = 70, t = 268, r = w - 70, b = 1408;
+    k.moveTo(l + 2 * s, t); k.lineTo(r - 2 * s, t); k.lineTo(r - 2 * s, t + s); k.lineTo(r - s, t + s); k.lineTo(r - s, t + 2 * s); k.lineTo(r, t + 2 * s); k.lineTo(r, b - 2 * s); k.lineTo(r - s, b - 2 * s); k.lineTo(r - s, b - s); k.lineTo(r - 2 * s, b - s); k.lineTo(r - 2 * s, b);
+    k.lineTo(l + 2 * s, b); k.lineTo(l + 2 * s, b - s); k.lineTo(l + s, b - s); k.lineTo(l + s, b - 2 * s); k.lineTo(l, b - 2 * s); k.lineTo(l, t + 2 * s); k.lineTo(l + s, t + 2 * s); k.lineTo(l + s, t + s); k.lineTo(l + 2 * s, t + s); k.closePath(); }
+  both((k, f) => { k.strokeStyle = f; k.lineWidth = 9; deco(k, 70, 268, w - 70, 1408, 26); k.stroke(); k.lineWidth = 3; deco(k, 88, 286, w - 88, 1390, 26); k.stroke(); });
+  // the star
+  x.save(); x.shadowColor = "rgba(20,0,4,.8)"; x.shadowBlur = 50; x.shadowOffsetY = 16; x.beginPath(); x.arc(cx, cy, 250, 0, 7); x.fillStyle = "#2a0309"; x.fill(); x.restore();
+  y.beginPath(); y.arc(cx, cy, 250, 0, 7); y.fillStyle = "#000"; y.fill();
+  both((k, f) => { k.strokeStyle = f; k.lineWidth = 10; k.beginPath(); k.arc(cx, cy, 250, 0, 7); k.stroke(); k.lineWidth = 3; k.beginPath(); k.arc(cx, cy, 266, 0, 7); k.stroke();
+    k.fillStyle = f; for (let i = 0; i < 36; i++) { const a = i / 36 * Math.PI * 2; k.beginPath(); k.arc(cx + Math.cos(a) * 232, cy + Math.sin(a) * 232, 5.5, 0, 7); k.fill(); } });
+  star(x, cx, cy + 10, 206, "#ffe3a0", "#b97e26"); star(y, cx, cy + 10, 206, "#fff", "#ddd");
+  // name plate
+  const py = 1010;
+  x.save(); x.shadowColor = "rgba(10,0,2,.9)"; x.shadowBlur = 40; x.shadowOffsetY = 12; x.fillStyle = "#17070a"; deco(x, 120, py, w - 120, py + 214, 16); x.fill(); x.restore();
+  y.fillStyle = "#000"; deco(y, 120, py, w - 120, py + 214, 16); y.fill();
+  both((k, f) => { k.strokeStyle = f; k.lineWidth = 7; deco(k, 120, py, w - 120, py + 214, 16); k.stroke(); k.fillStyle = f; k.textBaseline = "middle"; k.font = '400 158px Italiana, Georgia, serif'; spaced(k, "FIDELIO", cx, py + 114, 12); });
+  both((k, f) => { k.fillStyle = f; k.textBaseline = "middle"; k.font = '400 74px "Bebas Neue", Impact, sans-serif'; spaced(k, "FILM PACK", cx, 1300, 16);
+    k.fillRect(cx - 330, 1296, 120, 5); k.fillRect(cx + 210, 1296, 120, 5); });
+  // film strip along the tear line, and small print at the foot
+  x.fillStyle = "#14070a"; x.fillRect(0, 128, w, 64); y.fillStyle = "#000"; y.fillRect(0, 128, w, 64);
+  both((k, f) => { k.fillStyle = f; for (let i = 0; i < 24; i++) { k.beginPath(); k.roundRect ? k.roundRect(i * 43 + 9, 145, 25, 30, 6) : k.rect(i * 43 + 9, 145, 25, 30); k.fill(); } k.fillRect(0, 121, w, 5); k.fillRect(0, 194, w, 5); });
+  x.fillStyle = "rgba(255,226,170,.85)"; x.textBaseline = "middle"; x.font = '400 34px "Bebas Neue", Impact, sans-serif'; spaced(x, "ONE FILM CARD INSIDE", cx, 1452, 7);
+  // tear marks
+  x.strokeStyle = "rgba(255,240,210,.55)"; x.lineWidth = 3; x.setLineDash([14, 10]); x.beginPath(); x.moveTo(0, 212); x.lineTo(w, 212); x.stroke();
+  return artCache = { colour: c, mask: m };
+}
+let backCache = null;
+// The back of a card
+export async function cardBack() {
+  if (backCache) return backCache;
+  try { await document.fonts.load('60px "Italiana"'); } catch (e) {}
+  const w = 500, h = 800, [c, x] = mk(w, h), cx = w / 2, cy = h / 2;
+  const g = x.createRadialGradient(cx, cy, 20, cx, cy, 480); g.addColorStop(0, "#5e0d1b"); g.addColorStop(1, "#17060a"); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2, d = .022; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a - d) * 700, cy + Math.sin(a - d) * 700); x.lineTo(cx + Math.cos(a + d) * 700, cy + Math.sin(a + d) * 700); x.closePath(); x.fillStyle = "rgba(233,185,90,.2)"; x.fill(); }
+  x.strokeStyle = "#e0b05a"; x.lineWidth = 7; deco(x, 26, 26, w - 26, h - 26, 15); x.stroke(); x.lineWidth = 2; deco(x, 40, 40, w - 40, h - 40, 15); x.stroke();
+  x.beginPath(); x.arc(cx, cy, 142, 0, 7); x.fillStyle = "#1c070b"; x.fill(); x.lineWidth = 5; x.stroke();
+  star(x, cx, cy + 6, 118, "#ffe0a0", "#a9711f");
+  x.fillStyle = "#e9c27a"; x.textBaseline = "middle"; x.font = "400 52px Italiana, Georgia, serif"; spaced(x, "FIDELIO", cx, 118, 7); x.save(); x.translate(w, h); x.rotate(Math.PI); spaced(x, "FIDELIO", cx, 118, 7); x.restore();
+  return backCache = c.toDataURL("image/jpeg", .9);
+}
+
+/* ---------- the pack ---------- */
+const VERT = `
+attribute vec2 a; uniform float part, side, tear, dir, fly, puff, asp, view, t; uniform vec3 rot, pos;
+varying vec2 uv; varying vec3 N, T, B, P; varying float edgeD, torn;
+const float W=${W.toFixed(2)}, H=${H.toFixed(2)}, TEAR=${TEAR};
+float edge(float s){ return TEAR + .0055*sin(s*61.) + .0035*sin(s*143.+1.) + .003*sin(s*23.+.5); }
+float tornAt(float s){ float q = dir>0. ? s : 1.-s; return smoothstep(0.,.16,tear*1.18-q); }
+vec3 shape(float s, float v){
+  float cr = smoothstep(.04,.24,v)*smoothstep(.04,.2,1.-v), e = abs(2.*s-1.);
+  float sd = 1.-pow(e,3.2);
+  float x = (s-.5)*W*(1.-.045*cr), y = (v-.5)*H;
+  float z = side*(sd*cr*(.17+.05*puff) + .012*sin(s*8.+v*5.+side)*cr*sd + .006);
+  if(part<.5){ float op = smoothstep(.22,0.,TEAR-v)*tornAt(s)*sin(s*3.1416); z += side*op*.085; }
+  else {
+    float xf = -W*.5 + tear*W, q = dir*x, d = xf-q;
+    if(d>0.){ float R=.13, an=min(d/R,2.5), rest=d-an*R; q = xf - sin(an)*R - cos(an)*rest; z += (1.-cos(an))*R + sin(an)*rest; y += d*.16; x = dir*q; }
+  }
+  return vec3(x,y,z);
+}
+mat3 rx(float a){float c=cos(a),s=sin(a);return mat3(1.,0.,0.,0.,c,s,0.,-s,c);}
+mat3 ry(float a){float c=cos(a),s=sin(a);return mat3(c,0.,-s,0.,1.,0.,s,0.,c);}
+mat3 rz(float a){float c=cos(a),s=sin(a);return mat3(c,s,0.,-s,c,0.,0.,0.,1.);}
+void main(){
+  float s=a.x, v = part<.5 ? a.y*edge(s) : mix(edge(s),1.,a.y);
+  float h=.004; vec3 p=shape(s,v), ps=shape(s+h,v)-shape(s-h,v), pv=shape(s,v+h)-shape(s,v-h);
+  mat3 M = ry(rot.y)*rx(rot.x)*rz(rot.z);
+  vec3 off = vec3(0.);
+  if(part>.5 && fly>0.){ vec3 c=vec3(0.,.86,0.); p = rz(-dir*fly*2.6)*rx(fly*4.)*(p-c)+c; ps = rz(-dir*fly*2.6)*rx(fly*4.)*ps; pv = rz(-dir*fly*2.6)*rx(fly*4.)*pv; off=vec3(dir*fly*1.5, fly*1.5-fly*fly*2.4, fly*.9); }
+  p = M*(p+off)+pos; T=normalize(M*ps); B=normalize(M*pv); N=normalize(cross(T,B))*side;
+  P=p; uv=vec2(s,v); torn=tornAt(s); edgeD=(v-edge(s));
+  float d=5.; float w=d-p.z; gl_Position=vec4(p.x*2.*d/(view*asp), p.y*2.*d/view, (w-5.)/4.*w, w);
+}`;
+const FRAG = `
+precision highp float;
+varying vec2 uv; varying vec3 N, T, B, P; varying float edgeD, torn;
+uniform sampler2D art, mask; uniform vec3 glow; uniform float glowA, part, side, t, fade;
+float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y); }
+float hgt(vec2 p){
+  float top=1.-p.y, nearEnd=exp(-max(min(p.y,top)-.045,0.)*9.), nearSide=exp(-min(p.x,1.-p.x)*9.);
+  return ns(vec2(p.x*24.+p.y*3.,p.y*3.))*nearEnd*.75 + ns(vec2(p.x*3.,p.y*30.+p.x*8.))*nearSide*.4 + ns(p*vec2(5.,8.)+3.)*.55 + abs(ns(p*vec2(7.,9.)+20.)-.5)*.55;
+}
+vec3 env(vec3 r){
+  float a = smoothstep(.13,.0,abs(r.x+.42+.12*r.y)) * smoothstep(-.7,.1,r.y);
+  float b = smoothstep(.06,.0,abs(r.x-.62+.1*r.y)) * smoothstep(-.8,.0,r.y);
+  float c = smoothstep(.35,.85,r.y);
+  float d = smoothstep(.10,.0,abs(r.y+.52));
+  return vec3(.13,.1,.1) + vec3(1.,.93,.84)*(a*2.1+b*1.6+c*1.0) + vec3(1.,.55,.3)*d*.5;
+}
+void main(){
+  if(uv.y > 1.-.010*abs(fract(uv.x*30.)*2.-1.) || uv.y < .010*abs(fract(uv.x*30.)*2.-1.)) discard;
+  vec3 V=vec3(0.,0.,1.), n=normalize(N); bool inside = dot(n, normalize(vec3(-P.xy,5.-P.z)))<0.; if(inside) n=-n;
+  float e=.004, h0=hgt(uv); float gx=(hgt(uv+vec2(e,0.))-h0)/e, gy=(hgt(uv+vec2(0.,e))-h0)/e;
+  float band=step(uv.y,.05)+step(.95,uv.y);
+  gx = mix(gx*.022, sin(uv.x*300.)*.75, band); gy = mix(gy*.022, 0., band);
+  n=normalize(n - T*gx*side - B*gy);
+  vec3 vd=normalize(vec3(-P.xy,5.-P.z)), r=reflect(-vd,n), ev=env(r);
+  float fr=pow(1.-max(dot(n,vd),0.),4.), lit=.42+.75*max(dot(n,normalize(vec3(-.4,.7,.8))),0.);
+  vec2 q=vec2(side>0.?uv.x:1.-uv.x,1.-uv.y);
+  vec3 c=texture2D(art,q).rgb; c=pow(c,vec3(2.2)); float m=texture2D(mask,q).r;
+  vec3 holo=.5+.5*cos(6.283*(r.x*.9+r.y*.7+uv.y*.6+vec3(0.,.33,.67)));
+  vec3 red=c*lit*.95 + ev*(c*.95+.045) + fr*.25;
+  vec3 gold=c*(.35+lit*.3) + ev*c*1.9 + ev*holo*.10;
+  vec3 col=mix(red,gold,m);
+  if(inside) col=vec3(.30,.28,.28)*(ev*.9+.15);
+  float g=glowA*torn*(part>.5?.22:1.);
+  float dist=abs(edgeD);
+  col += glow*g*exp(-dist*34.)*1.5;
+  if(inside) col += glow*g*1.4;
+  // a thin bright line where the foil has been cut
+  col += vec3(1.)*torn*smoothstep(.004,.0,dist)*(part>.5?.25:.7);
+  col=1.-exp(-col*1.45); col=pow(col,vec3(1./2.2));
+  gl_FragColor=vec4(col*fade,fade);
+}`;
+const BV = `attribute vec2 a; uniform float asp, view; uniform vec3 pos, rot; varying vec2 q; void main(){ q=a; vec2 p=vec2((a.x-.5)*2.8, ${((TEAR - .5) * H - .03).toFixed(3)}+a.y*2.3); float c=cos(rot.z),s=sin(rot.z); p=vec2(p.x*c-p.y*s,p.x*s+p.y*c)+pos.xy; gl_Position=vec4(p.x*2./(view*asp),p.y*2./view,0.,1.); }`;
+const BF = `precision highp float; varying vec2 q; uniform vec3 glow; uniform float glowA, tear, dir, t;
+float h(float n){return fract(sin(n)*43758.5);} float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(h(i),h(i+1.),f);}
+void main(){ float x=(q.x-.5)*2.8, y=q.y*2.3; float o=x/(1.+y*.75); float l=-.62, r=-.62+1.24*tear; float ox=dir*o;
+  float inside=smoothstep(l-.03,l+.05,ox)*smoothstep(r+.03,r-.05,ox);
+  float a=o*9.; float ray=.45+.55*n1(a*2.+t*.7)*n1(a*3.7-t*.5+9.)*1.9;
+  float f=inside*ray*exp(-y*1.7)*(1.-smoothstep(1.4,2.3,y)); gl_FragColor=vec4((glow+vec3(.25))*f*glowA*.85,0.); }`;
+
+export async function makePack(canvas) {
+  const gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "high-performance" });
+  if (!gl) return null;
+  const art = await packArt();
+  const prog = (vs, fs) => {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+    gl.bindAttribLocation(p, 0, "a"); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
+    return { p, u };
+  };
+  const main = prog(VERT, FRAG), beam = prog(BV, BF);
+  const grid = (nx, ny) => {
+    const v = [], ix = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) v.push(i / nx, j / ny);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * (nx + 1) + i; ix.push(k, k + 1, k + nx + 1, k + 1, k + nx + 2, k + nx + 1); }
+    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW); return { vb, ib, n: ix.length };
+  };
+  const body = grid(72, 60), strip = grid(110, 10), quad = grid(1, 1);
+  const aniso = gl.getExtension("EXT_texture_filter_anisotropic");
+  const tex = (src, unit) => {
+    // a power of two copy, so it stays sharp when small
+    const [p, x] = mk(1024, 2048); x.drawImage(src, 0, 0, 1024, 2048);
+    const tx = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, p); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  };
+  tex(art.colour, 0); tex(art.mask, 1);
+  gl.enableVertexAttribArray(0);
+  // s: everything that can be animated from outside
+  const s = { rx: .05, ry: 0, rz: 0, x: 0, y: 0, z: 0, tear: 0, dir: 1, fly: 0, puff: 0, glow: [1, .85, .6], glowA: 0, fade: 1, strip: 1, height: 300, float: 1, tx: 0, ty: 0 };
+  let raf = 0, dead = false, px = 0, py = 0;
+  const bind = g => { gl.bindBuffer(gl.ARRAY_BUFFER, g.vb); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.ib); };
+  function frame(now) {
+    if (dead) return; raf = requestAnimationFrame(frame);
+    const cw = canvas.clientWidth, ch = canvas.clientHeight; if (!cw || !ch) return;
+    const dpr = Math.min(2, devicePixelRatio || 1), w = Math.round(cw * dpr), h = Math.round(ch * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const t = now / 1000; px += (s.tx - px) * .09; py += (s.ty - py) * .09;
+    const rx = s.rx + py * .32 + s.float * Math.sin(t * 1.1) * .035, ry = s.ry + px * .5 + s.float * Math.sin(t * .8) * .16, rz = s.rz + s.float * Math.sin(t * .63) * .012;
+    const view = H * ch / s.height, pos = [s.x, s.y + s.float * Math.sin(t * 1.4) * .018, s.z];
+    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(main.p); let u = main.u;
+    gl.uniform1i(u.art, 0); gl.uniform1i(u.mask, 1); gl.uniform1f(u.asp, cw / ch); gl.uniform1f(u.view, view); gl.uniform3f(u.rot, rx, ry, rz); gl.uniform3fv(u.pos, pos);
+    gl.uniform1f(u.tear, s.tear); gl.uniform1f(u.dir, s.dir); gl.uniform1f(u.puff, s.puff); gl.uniform1f(u.t, t); gl.uniform3fv(u.glow, s.glow); gl.uniform1f(u.glowA, s.glowA);
+    for (const [part, g] of [[0, body], [1, strip]]) {
+      if (part && !s.strip) continue;
+      bind(g); gl.uniform1f(u.part, part); gl.uniform1f(u.fly, part ? s.fly : 0); gl.uniform1f(u.fade, s.fade);
+      for (const side of [-1, 1]) { gl.uniform1f(u.side, side); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0); }
+    }
+    if (s.glowA > .01 && s.tear > .01) {
+      gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(beam.p); u = beam.u; bind(quad);
+      gl.uniform1f(u.asp, cw / ch); gl.uniform1f(u.view, view); gl.uniform3fv(u.pos, pos); gl.uniform3f(u.rot, 0, 0, rz); gl.uniform3fv(u.glow, s.glow); gl.uniform1f(u.glowA, s.glowA * s.fade); gl.uniform1f(u.tear, s.tear); gl.uniform1f(u.dir, s.dir); gl.uniform1f(u.t, t);
+      gl.drawElements(gl.TRIANGLES, quad.n, gl.UNSIGNED_SHORT, 0);
+    }
+  }
+  raf = requestAnimationFrame(frame);
+  return { s, stop() { dead = true; cancelAnimationFrame(raf); const x = gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); } };
+}
+
+/* ---------- old film leader, for Mythic cards ---------- */
+const nz = (a, k) => Math.sin(a * 3 + k) * .5 + Math.sin(a * 7 + k * 2.3) * .28 + Math.sin(a * 17 + k * 5.1) * .14 + Math.sin(a * 37 + k) * .08;
+export function drawLeader(x, w, h, o) { // o: n, sweep 0..1, clue, burn 0..1, t
+  const cx = w / 2, cy = h * .44, R = Math.min(w, h) * .33, f = 1 - Math.random() * .1;
+  x.globalCompositeOperation = "source-over"; x.clearRect(0, 0, w, h);
+  const jx = (Math.random() - .5) * 3, jy = (Math.random() - .5) * 5; x.save(); x.translate(jx, jy);
+  x.fillStyle = `rgb(${205 * f | 0},${193 * f | 0},${166 * f | 0})`; x.fillRect(-9, -9, w + 18, h + 18);
+  x.fillStyle = "rgba(40,28,18,.34)"; x.beginPath(); x.moveTo(cx, cy); x.arc(cx, cy, w + h, -Math.PI / 2, -Math.PI / 2 + o.sweep * Math.PI * 2); x.closePath(); x.fill();
+  x.strokeStyle = "rgba(28,18,12,.85)"; x.lineWidth = 2.5; x.beginPath(); x.moveTo(0, cy); x.lineTo(w, cy); x.moveTo(cx, 0); x.lineTo(cx, h); x.stroke();
+  x.lineWidth = 6; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.stroke(); x.lineWidth = 3; x.beginPath(); x.arc(cx, cy, R * .88, 0, 7); x.stroke();
+  x.fillStyle = "#1c120c"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = `400 ${R * 1.35}px "Bebas Neue", Impact, sans-serif`; x.fillText(o.n, cx, cy + R * .09);
+  if (o.clue) { let z = Math.min(64, w * .13); x.font = `400 ${z}px "Bebas Neue", Impact, sans-serif`; const m = x.measureText(o.clue).width; if (m > w * .88) { z *= w * .88 / m; x.font = `400 ${z}px "Bebas Neue", Impact, sans-serif`; } const ty = cy + R + z * 1.15; x.fillStyle = "#1c120c"; x.fillRect(cx - Math.min(m, w * .88) / 2 - 16, ty - z * .62, Math.min(m, w * .88) + 32, z * 1.14); x.fillStyle = "#e9dcbd"; x.fillText(o.clue, cx, ty + z * .04); }
+  for (let i = 0; i < 26; i++) { x.fillStyle = Math.random() < .5 ? "rgba(20,12,8,.5)" : "rgba(255,248,226,.6)"; const r = Math.random() * 2.2; x.fillRect(Math.random() * w, Math.random() * h, r, r * (1 + Math.random() * 3)); }
+  x.strokeStyle = "rgba(255,248,226,.4)"; x.lineWidth = 1; for (let i = 0; i < 3; i++) { const sx = Math.random() * w; x.beginPath(); x.moveTo(sx, 0); x.lineTo(sx + Math.random() * 6 - 3, h); x.stroke(); }
+  x.restore();
+  const v = x.createRadialGradient(cx, h / 2, Math.min(w, h) * .3, cx, h / 2, Math.hypot(w, h) * .55); v.addColorStop(0, "transparent"); v.addColorStop(1, "rgba(10,5,2,.75)"); x.fillStyle = v; x.fillRect(0, 0, w, h);
+  if (o.burn > 0) {
+    const holes = [[cx, cy, 1, 0], [w * .16, h * .74, .62, .22], [w * .86, h * .2, .6, .3], [w * .8, h * .86, .5, .42]], D = Math.hypot(w, h) * .82;
+    const path = grow => { x.beginPath(); for (const [hx, hy, k, st] of holes) { const b = Math.max(0, (o.burn - st) / (1 - st)); if (!b) continue; const r = Math.pow(b, 1.7) * D * k + grow; for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, q = r * (1 + .2 * nz(a, hx + o.t * .6)); x[i ? "lineTo" : "moveTo"](hx + Math.cos(a) * q, hy + Math.sin(a) * q); } x.closePath(); } };
+    path(46); x.fillStyle = "rgba(60,26,6,.45)"; x.fill(); path(26); x.fillStyle = "rgba(24,8,2,.8)"; x.fill(); path(11); x.fillStyle = "#ff7a1c"; x.fill(); path(4); x.fillStyle = "#ffe7a2"; x.fill();
+    x.globalCompositeOperation = "destination-out"; path(0); x.fillStyle = "#000"; x.fill(); x.globalCompositeOperation = "source-over";
+  }
+}

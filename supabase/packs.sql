@@ -1,11 +1,11 @@
--- Film packs: open one to unlock a film card. One free pack a day (UK time), more for coins.
+-- Run market.sql first. Film packs: open one to unlock a film card. One free pack a day (UK time), more for coins.
 -- Coins are earned in solo rounds and the daily challenge, 1 per film named. Custom games never
 -- touch the games table, so they never pay. Coins can't be bought. Everything is decided here,
 -- never in the browser.
 create or replace function public.fid_pack_price() returns int language sql immutable as $$ select 50 $$;
 
 -- A film's card tier: how good it is and how well known. Null means it isn't in packs.
--- Mythic is hand picked: Eyes Wide Shut, Interstellar, Superbad and Mulholland Drive.
+-- Mythic is hand picked: Eyes Wide Shut, Interstellar, Superbad and Mulholland Drive. 1 pack in 20,000.
 create or replace function public.fid_card_tier(p_id bigint, p_rating numeric, p_votes int, p_poster text) returns text
 language sql immutable as $$
   select case when p_id in (345, 157336, 8363, 1018) then 'mythic'
@@ -91,7 +91,8 @@ begin
   return json_build_object('coins', coalesce(w.coins, 0), 'price', public.fid_pack_price(),
     'free', w.free_day is distinct from public.fid_today(),
     'next_free', extract(epoch from ((public.fid_today() + 1)::timestamp at time zone 'Europe/London') - now())::int,
-    'odds', json_build_object('bronze', 49, 'silver', 33, 'gold', 13, 'legend', 4, 'mythic', 1),
+    'news', (select count(*) from market_news where user_id = u and not seen),
+    'odds', json_build_object('bronze', 50, 'silver', 33, 'gold', 13, 'legend', 4, 'mythic', 0.005),
     'totals', (select json_object_agg(t, n) from (select public.fid_card_tier(id, rating::numeric, votes, poster) t, count(*) n from films
                  where votes >= 1000 and public.fid_card_tier(id, rating::numeric, votes, poster) is not null group by 1) x),
     'owned', (select coalesce(json_object_agg(t, n), '{}'::json) from (
@@ -101,7 +102,7 @@ end $$;
 
 create or replace function public.open_pack(p_free boolean) returns json
 language plpgsql security definer set search_path = public as $$
-declare u uuid := public.fid_uid(); w wallets; price int := public.fid_pack_price(); x double precision := random() * 100; t text; fid bigint; dup boolean; back int := 0;
+declare u uuid := public.fid_uid(); w wallets; price int := public.fid_pack_price(); x double precision := random() * 100; t text; fid bigint; n int;
 begin
   insert into wallets (user_id) values (u) on conflict do nothing;
   select * into w from wallets where user_id = u for update; -- one pack at a time, so a double tap can't open two
@@ -112,30 +113,27 @@ begin
     if w.coins < price then raise exception 'You need % coins for a pack.', price; end if;
     perform public.fid_add_coins(u, -price, 'pack');
   end if;
-  t := case when x < 1 then 'mythic' when x < 5 then 'legend' when x < 18 then 'gold' when x < 51 then 'silver' else 'bronze' end;
+  t := case when x < 0.005 then 'mythic' when x < 4 then 'legend' when x < 17 then 'gold' when x < 50 then 'silver' else 'bronze' end;
   select id into fid from films where votes >= 1000 and public.fid_card_tier(id, rating::numeric, votes, poster) = t order by random() limit 1;
   if fid is null then raise exception 'Packs aren''t ready yet. Try again soon.'; end if;
   insert into film_cards (user_id, film_id) values (u, fid) on conflict (user_id, film_id) do update set copies = film_cards.copies + 1
-    returning copies > 1 into dup;
-  if dup then
-    back := case t when 'mythic' then 100 when 'legend' then 50 when 'gold' then 25 when 'silver' then 15 else 10 end;
-    perform public.fid_add_coins(u, back, 'duplicate');
-  end if;
-  return json_build_object('card', public.fid_card_json(fid), 'dup', dup, 'back', back, 'coins', (select coins from wallets where user_id = u));
+    returning copies into n; -- doubles are kept, to swap or sell on the market
+  return json_build_object('card', public.fid_card_json(fid), 'dup', n > 1, 'copies', n, 'coins', (select coins from wallets where user_id = u));
 end $$;
 
 -- The player's own cards, best tier first.
-create or replace function public.my_cards(p_tier text default null, p_offset int default 0, p_limit int default 60) returns json
+drop function if exists public.my_cards(text, int, int);
+create or replace function public.my_cards(p_tier text default null, p_offset int default 0, p_limit int default 60, p_q text default null) returns json
 language sql stable security definer set search_path = public as $$
   select coalesce(json_agg(json_build_object('id', id, 'title', title, 'year', year, 'poster', poster, 'rating', rating, 'tier', t, 'copies', copies) order by k desc, rating desc, id), '[]'::json)
   from (select f.id, f.title, f.year, f.poster, f.rating, c.copies, x.t, array_position(array['bronze', 'silver', 'gold', 'legend', 'mythic'], x.t) k
         from film_cards c join films f on f.id = c.film_id,
              lateral (select coalesce(public.fid_card_tier(f.id, f.rating::numeric, f.votes, f.poster), 'bronze') t) x
-        where c.user_id = auth.uid() and (p_tier is null or x.t = p_tier)
+        where c.user_id = auth.uid() and (p_tier is null or x.t = p_tier) and (coalesce(p_q, '') = '' or strpos(lower(f.title), lower(p_q)) > 0)
         order by k desc, f.rating desc, f.id offset greatest(p_offset, 0) limit least(greatest(p_limit, 1), 120)) s
 $$;
-revoke execute on function public.packs_info(), public.open_pack(boolean), public.my_cards(text, int, int) from public, anon;
-grant execute on function public.packs_info(), public.open_pack(boolean), public.my_cards(text, int, int) to authenticated;
+revoke execute on function public.packs_info(), public.open_pack(boolean), public.my_cards(text, int, int, text) from public, anon;
+grant execute on function public.packs_info(), public.open_pack(boolean), public.my_cards(text, int, int, text) to authenticated;
 
 -- The end screen shows what the round earned
 do $$
