@@ -10,8 +10,8 @@ language sql immutable as $$
     when c ~* '^the (lord of the rings|hobbit)' or p_title ~* '^the lord of the rings' then 'Middle-earth'
     when c ~* '^star trek' then 'Star Trek'
     when c ~* '^planet of the apes' or p_title = 'Planet of the Apes' then 'Planet of the Apes'
-    when c ~* '^(alien|prometheus)\M' then 'Alien'
-    when c ~* '^(predator|avp)' or p_title ~* '^predator:' then 'Predator'
+    when c ~* '^(alien|prometheus)(:| collection)' then 'Alien'
+    when c ~* '^(predator|avp) collection' or p_title ~* '^predator:' then 'Predator'
     when c ~* '^(godzilla|king kong|monsterverse|kong)' or p_title ~* '^(godzilla|shin godzilla|king kong)' then 'Godzilla and Kong'
     when c ~* '^(the conjuring|annabelle|the nun) ' then 'The Conjuring'
     when c ~* '^(despicable me|minions)' then 'Despicable Me'
@@ -34,10 +34,11 @@ create materialized view public.film_groups as
   p as (
     select f.id, public.fid_card_tier(f.id, f.rating::numeric, f.votes, f.poster) tier, public.fid_director_key(f.director) director,
       public.fid_franchise(f.collection, f.title, f.id in (select id from m), f.id in (select id from d)) fr
-    from films f where f.votes >= 1000 and public.fid_card_tier(f.id, f.rating::numeric, f.votes, f.poster) is not null
+    from films f
   )
   select id, tier, director, case when count(*) over (partition by fr) > 1 then fr end franchise from p;
 create unique index film_groups_id on public.film_groups (id);
+create index film_groups_tier on public.film_groups (tier);
 revoke all on public.film_groups from anon, authenticated;
 
 create or replace function public.my_card_groups(p_by text, p_tier text default null, p_q text default null, p_offset int default 0, p_limit int default 20) returns json

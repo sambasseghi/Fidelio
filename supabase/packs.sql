@@ -4,12 +4,13 @@
 -- never in the browser.
 create or replace function public.fid_pack_price() returns int language sql immutable as $$ select 50 $$;
 
--- A film's card tier: how good it is and how well known. Null means it isn't in packs.
+-- A film's card tier: how good it is and how well known. Every film in the game has a card.
+-- Films with under 1,000 votes are all Bronze, as a few votes can give a film nobody knows a huge rating.
 -- Mythic is hand picked: Eyes Wide Shut, Interstellar, Superbad and Mulholland Drive. 1 pack in 20,000.
 create or replace function public.fid_card_tier(p_id bigint, p_rating numeric, p_votes int, p_poster text) returns text
 language sql immutable as $$
   select case when p_id in (345, 157336, 8363, 1018) then 'mythic'
-    when p_poster is null or p_rating is null or p_votes < 1000 then null
+    when p_rating is null or p_votes is null or p_votes < 1000 then 'bronze'
     when p_rating >= 7.9 and p_votes >= 8000 then 'legend'
     when p_rating >= 7.2 and p_votes >= 3000 then 'gold'
     when p_rating >= 6.4 then 'silver'
@@ -93,8 +94,7 @@ begin
     'next_free', extract(epoch from ((public.fid_today() + 1)::timestamp at time zone 'Europe/London') - now())::int,
     'news', (select count(*) from market_news where user_id = u and not seen),
     'odds', json_build_object('bronze', 50, 'silver', 33, 'gold', 13, 'legend', 4, 'mythic', 0.005),
-    'totals', (select json_object_agg(t, n) from (select public.fid_card_tier(id, rating::numeric, votes, poster) t, count(*) n from films
-                 where votes >= 1000 and public.fid_card_tier(id, rating::numeric, votes, poster) is not null group by 1) x),
+    'totals', (select json_object_agg(tier, n) from (select tier, count(*) n from film_groups group by 1) x),
     'owned', (select coalesce(json_object_agg(t, n), '{}'::json) from (
                  select coalesce(public.fid_card_tier(f.id, f.rating::numeric, f.votes, f.poster), 'bronze') t, count(*) n
                  from film_cards c join films f on f.id = c.film_id where c.user_id = u group by 1) x));
@@ -114,7 +114,9 @@ begin
     perform public.fid_add_coins(u, -price, 'pack');
   end if;
   t := case when x < 0.005 then 'mythic' when x < 4 then 'legend' when x < 17 then 'gold' when x < 50 then 'silver' else 'bronze' end;
-  select id into fid from films where votes >= 1000 and public.fid_card_tier(id, rating::numeric, votes, poster) = t order by random() limit 1;
+  -- half the Bronze cards are well known films, or nearly all of them would be ones few people have heard of
+  if t = 'bronze' and random() < .5 then select id into fid from films where coalesce(votes, 0) < 1000 and id not in (345, 157336, 8363, 1018) order by random() limit 1; end if;
+  if fid is null then select id into fid from films where votes >= 1000 and public.fid_card_tier(id, rating::numeric, votes, poster) = t order by random() limit 1; end if;
   if fid is null then raise exception 'Packs aren''t ready yet. Try again soon.'; end if;
   insert into film_cards (user_id, film_id) values (u, fid) on conflict (user_id, film_id) do update set copies = film_cards.copies + 1
     returning copies into n; -- doubles are kept, to swap or sell on the market

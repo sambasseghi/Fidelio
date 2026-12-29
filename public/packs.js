@@ -8,7 +8,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   const num = n => Number(n).toLocaleString();
   const nCoins = n => `${num(n)} coin${n === 1 ? "" : "s"}`;
   const TM = "https://image.tmdb.org/t/p/";
-  const face = (c, big) => `<span class="fcin">${c.poster ? `<img src="${TM}${big ? "w500" : "w185"}${esc(c.poster)}" alt="" ${big ? "" : `loading="lazy"`}>` : ""}<span class="fcr">${c.rating != null ? Math.round(c.rating * 10) : ""}</span>${c.copies > 1 ? `<span class="fcx">×${c.copies}</span>` : ""}
+  const face = (c, big) => `<span class="fcin">${c.poster ? `<img src="${TM}${big ? "w500" : "w185"}${esc(c.poster)}" alt="" ${big ? "" : `loading="lazy"`}>` : ""}${c.rating > 0 ? `<span class="fcr">${Math.round(c.rating * 10)}</span>` : ""}${c.copies > 1 ? `<span class="fcx">×${c.copies}</span>` : ""}
     <span class="fct"><b>${esc(c.title)}</b><small>${c.year || ""}</small></span></span>`;
   const label = c => `${esc(c.title)}${c.year ? `, ${c.year}` : ""}, ${TIER_NAME[c.tier]} card`;
   const cardHtml = (c, at = "") => `<button type="button" class="fcard t-${c.tier}" ${at || `data-card="${c.id}"`} aria-label="${label(c)}">${face(c)}</button>`;
@@ -72,7 +72,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (tab === "packs") {
       box.innerHTML = `${head()}<div class="pstage"><canvas id="packCv" aria-hidden="true"></canvas></div><div class="pacts">${packBtns(false)}</div>
         <p class="note pearn">You earn 1 coin for every film you name in a normal round or the daily challenge. Games with friends don't earn coins.</p>
-        <details class="podds"><summary>What's in a pack?</summary><p>One film. The better and better known it is, the rarer the card. The four Mythics are hand picked and almost impossible to find. Keep your doubles, or sell and swap them on the market.</p>
+        <details class="podds"><summary>What's in a pack?</summary><p>One film, from every film in the game. The higher it's rated and the better known it is, the rarer the card. Less known films are always Bronze. The four Mythics are hand picked and almost impossible to find. Keep your doubles, or sell and swap them on the market.</p>
           <ul>${TIERS.map(([k, n]) => `<li class="t-${k}"><i></i>${n}<span>${packs.odds[k] < 1 ? `1 in ${num(Math.round(100 / packs.odds[k]))}` : `${packs.odds[k]}% chance`}</span></li>`).join("")}</ul></details>`;
       startIdle();
     } else if (tab === "cards") renderCards(); else if (mk.view === "mine") renderMine(); else renderMarket();
