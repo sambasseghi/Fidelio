@@ -1,7 +1,7 @@
 // Film packs, the card collection and the player market.
 // The server picks every film and keeps every coin. This only puts on the show.
 export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audio, tone, noise, openFilm, openProfile, configured, isNetErr, getMe }) {
-  let packs = null, packSeq = 0, tab = "packs", tier = null, query = "", shown = 0, art3d = null, idle = null;
+  let packs = null, packSeq = 0, tab = "packs", tier = null, query = "", by = "type", shown = 0, art3d = null, idle = null;
   const mk = { view: "browse", q: "", tier: "", sort: "new", film: null, filmName: "" };
   const TIERS = [["mythic", "Mythic"], ["legend", "Legend"], ["gold", "Gold"], ["silver", "Silver"], ["bronze", "Bronze"]], TIER_NAME = Object.fromEntries(TIERS);
   const coinIco = `<svg class="coin" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#e9b949" stroke="#8a5d17" stroke-width="1.5"/><circle cx="12" cy="12" r="7" fill="none" stroke="#a87423" stroke-width="1.2"/><path d="M10 8.5v7l5.5-3.5z" fill="#7a4e12"/></svg>`;
@@ -82,15 +82,34 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     const own = packs.owned, tot = packs.totals || {}, sum = o => Object.values(o).reduce((a, b) => a + b, 0), have = sum(own);
     $("packBox").innerHTML = `${head()}<h3 class="dayh">Your collection <small>${num(have)} of ${num(sum(tot))}</small></h3>
       ${have ? `<div class="ptabs" role="group" aria-label="Show cards">${[[null, "All"], ...TIERS].map(([k, n]) => `<button type="button" data-tier="${k || ""}" aria-pressed="${tier === k}" class="${k ? `t-${k}` : ""}">${n} <small>${k ? `${own[k] || 0}/${num(tot[k] || 0)}` : have}</small></button>`).join("")}</div>
+      <div class="mrow msel"><select id="packBy" aria-label="Sort by">${[["type", "Sort by card type"], ["franchise", "Sort by franchise"], ["director", "Sort by director"]].map(([k, n]) => `<option value="${k}" ${k === by ? "selected" : ""}>${n}</option>`).join("")}</select></div>
       ${have > 12 ? search("packQ", query, "Search your cards") : ""}<div class="pgrid" id="packGrid"></div><button class="btn dmore hide" id="packMore">Show more</button>` : `<p class="note">Nothing here yet. Open your first pack to start it, or buy a card from the market.</p>`}`;
     const q = $("packQ"); if (q) q.oninput = () => later(() => { query = q.value.trim(); loadCards(0); });
+    if ($("packBy")) $("packBy").onchange = e => { sfx.flap(); by = e.target.value; loadCards(0); };
     if (have) loadCards(0);
   }
+  // Cards under a heading for each franchise or director, with how many of theirs you've got
+  const FEW = 6;
+  async function loadGroups(from) {
+    const t = tier, qq = query, b = by, grid = $("packGrid"); if (!grid) return;
+    let list; try { list = await rpc("my_card_groups", { p_by: b, p_tier: t, p_q: qq || null, p_offset: from, p_limit: 20 }); } catch (e) { toast(e.message); return; }
+    if (t !== tier || qq !== query || b !== by || grid !== $("packGrid")) return;
+    if (!from) grid.innerHTML = ""; grid.classList.add("groups");
+    grid.insertAdjacentHTML("beforeend", list.map(g => {
+      g.cards.forEach(c => cards.set(c.id, c));
+      const full = g.name && g.have === g.total && g.total > 1;
+      return `<section class="cgroup${full ? " full" : ""}"><h4>${g.name ? esc(g.name) : b === "franchise" ? "Not in a franchise" : "Other"} <small>${g.name ? (full ? `All ${g.total}` : `${g.have} of ${num(g.total)}`) : num(g.have)}</small></h4>${g.name ? `<i class="cbar"><i style="width:${g.have / g.total * 100}%"></i></i>` : ""}
+        <div class="pgrid">${g.cards.map((c, i) => cardHtml(c).replace('class="fcard', `class="${i >= FEW && g.cards.length > FEW ? "extra " : ""}fcard`)).join("")}</div>${g.cards.length > FEW ? `<button type="button" class="link" data-all>Show all ${num(g.cards.length)}</button>` : ""}</section>`;
+    }).join(""));
+    if (!from && !list.length) grid.innerHTML = `<p class="note">${qq ? "No cards match that." : `No ${TIER_NAME[t] || ""} cards yet.`}</p>`;
+    const more = $("packMore"); more.classList.toggle("hide", list.length < 20); more.onclick = () => loadGroups(from + 20);
+  }
   async function loadCards(from) {
+    if (by !== "type") return loadGroups(from);
     const t = tier, qq = query, grid = $("packGrid"); if (!grid) return;
     let list; try { list = await rpc("my_cards", { p_tier: t, p_offset: from, p_limit: 60, p_q: qq || null }); } catch (e) { return; }
-    if (t !== tier || qq !== query || grid !== $("packGrid")) return;
-    if (!from) grid.innerHTML = "";
+    if (t !== tier || qq !== query || by !== "type" || grid !== $("packGrid")) return;
+    if (!from) { grid.innerHTML = ""; grid.classList.remove("groups"); }
     list.forEach(c => cards.set(c.id, c));
     grid.insertAdjacentHTML("beforeend", list.map(c => cardHtml(c)).join(""));
     if (!from && !list.length) grid.innerHTML = `<p class="note">${qq ? "No cards match that." : `No ${TIER_NAME[t] || ""} cards yet.`}</p>`;
@@ -260,7 +279,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     const fail = async e => { if (run.off) return; toast(isNetErr(e) ? "You lost connection. If a pack was used, the card will be in your collection." : e.message); endShow(); await loadPacks(); if (!$("packOv").classList.contains("hide")) render(); };
     const got = r => { packs.coins = r.coins; if (free) packs.free = false; if (!r.dup) packs.owned[r.card.tier] = (packs.owned[r.card.tier] || 0) + 1; renderPacksBtn(); if (r.card.poster) { r.img = new Image(); r.img.src = TM + "w500" + r.card.poster; } return r; };
     audio(); el.className = "pshow"; el.innerHTML = `<div class="sbg"></div><div class="srays"></div><canvas class="scv" id="shFx"></canvas><div class="scard hide" id="shCard"></div><canvas class="scv" id="shGl"></canvas><div class="sover" id="shOver"></div><canvas class="scv hide" id="shLead"></canvas><div class="sflash" id="shFlash"></div>
-      <div class="sbar"><button type="button" class="link sskip hide" id="shSkip">Skip</button><button class="xbtn" id="shX" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div><button type="button" class="btn sgo hide" id="shRip">Tear it open</button><div class="sres hide" id="shRes"></div>`;
+      <div class="sbar"><button class="xbtn" id="shX" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div><button type="button" class="sgo hide" id="shRip">${matchMedia("(hover: hover)").matches ? "Click" : "Tap"} the pack to open it</button><button type="button" class="btn sskip hide" id="shSkip">Skip</button><div class="sres hide" id="shRes"></div>`;
     $("shX").onclick = () => { sfx.close(); endShow(); render(); };
     let pack = null, back = "";
     if (!quiet) try { art3d = art3d || await import("./pack3d.js"); [pack, back] = await Promise.all([art3d.makePack($("shGl")), art3d.cardBack()]); } catch (e) { pack = null; }
@@ -280,41 +299,40 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
 
     // it drops in
     snd.rustle(); g.from(s, { y: y0 + 2.4, rz: .5, duration: .75, ease: "back.out(1.25)" });
-    const rip = $("shRip"); rip.classList.remove("hide"); el.classList.add("canrip");
+    const rip = $("shRip"); rip.classList.remove("hide");
     const wide = () => s.height * .65, tearY = () => H() / 2 - (s.y + .74) * unit(), leftX = () => W() / 2 - wide() / 2;
-    let res = null, asked = null, done = false, start = null, lastTick = 0, cols = ["#ffe08a", "#fff", "#f0c04c"];
+    let res = null, asked = null, done = false, lastTick = 0, cols = ["#ffe08a", "#fff", "#f0c04c"];
     const ask = () => asked = asked || get().then(r => { res = got(r); cols = SPARK[r.card.tier]; if (!run.off) g.to(s.glow, { 0: LIGHT[r.card.tier][0], 1: LIGHT[r.card.tier][1], 2: LIGHT[r.card.tier][2], duration: .35 }); return r; });
     const setTear = v => {
       v = Math.min(v, res ? 1 : .82); if (v <= s.tear) return; const step = v - s.tear; s.tear = v; s.glowA = .35 + v * .8;
       if (v - lastTick > .028) { lastTick = v; snd.rip(v, Math.min(1, step * 14)); buzz(7); }
       fx.tear(s.dir > 0 ? leftX() + wide() * v : leftX() + wide() * (1 - v), tearY(), s.dir, cols, 3);
     };
+    let opened = () => {};
+    const skip = () => { if (run.skip) return; run.skip = true; $("shSkip").classList.add("hide"); opened(); if (run.jump) run.jump(); };
+    $("shSkip").onclick = skip; $("shSkip").classList.remove("hide");
     await new Promise(next => {
-      const finish = async () => {
-        if (done) return; done = true; rip.classList.add("hide"); el.classList.remove("canrip"); s.tx = s.ty = 0;
+      const finish = opened = async () => {
+        if (done) return; done = true; rip.classList.add("hide"); s.puff = .5; s.tx = s.ty = 0;
         ask().catch(() => {});
-        const o = { v: s.tear }; const go = to => new Promise(r => g.to(o, { v: to, duration: Math.max(.12, (to - o.v) * .62), ease: "power1.in", onUpdate: () => setTear(o.v), onComplete: r }));
+        const o = { v: s.tear }; const go = to => new Promise(r => { if (run.skip) { r(); return; } const tw = g.to(o, { v: to, duration: Math.max(.12, (to - o.v) * .8), ease: "power1.in", onUpdate: () => setTear(o.v), onComplete: r }); run.jump = () => { tw.kill(); r(); }; });
         run.kill.push(() => g.killTweensOf(o));
         await go(.8); try { await asked; } catch (e) { fail(e); return; } if (run.off) return; o.v = s.tear; await go(1); if (!run.off) next();
       };
+      // one click or tap on the pack opens it. Until then it leans towards the pointer.
       const at = e => { const b = el.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-      el.onpointerdown = e => { if (done || e.target.closest("button")) return; const [x] = at(e); start = { x, t: s.tear, moved: 0 }; if (!s.tear) s.dir = x > W() / 2 ? -1 : 1; try { el.setPointerCapture(e.pointerId); } catch (er) {} };
-      el.onpointermove = e => { const [x, y] = at(e); if (done) return; s.tx = (x / W() - .5) * 1.4; s.ty = (y / H() - .5) * .9;
-        if (!start) return; const d = x - start.x; start.moved = Math.max(start.moved, Math.abs(d)); if (start.moved < 8) return;
-        if (!start.t && s.tear < .05) s.dir = d < 0 ? -1 : 1; ask().catch(() => {}); s.puff = .5; setTear(start.t + Math.max(0, d * s.dir) / (wide() * .92)); if (s.tear >= (res ? .94 : .8)) finish(); };
-      el.onpointerup = el.onpointercancel = e => { if (done || !start) return; const m = start.moved; start = null; if (e.type === "pointerup" && (m < 8 || s.tear > .4)) finish(); };
+      const over = (x, y) => Math.abs(x - W() / 2) < wide() * .56 && Math.abs(y - mid()) < s.height * .54;
+      el.onpointermove = e => { const [x, y] = at(e); s.tx = (x / W() - .5) * 1.4; s.ty = (y / H() - .5) * .9; el.style.cursor = over(x, y) ? "pointer" : ""; };
+      el.onclick = e => { if (!done && !e.target.closest("button") && over(...at(e))) finish(); };
       rip.onclick = finish; rip.focus({ preventScroll: true });
     });
-    el.onpointerdown = el.onpointermove = el.onpointerup = el.onpointercancel = null;
+    el.onclick = el.onpointermove = null; el.style.cursor = "";
     if (run.off) return;
 
     // the strip flies, light pours out, the card rises
-    const r = res, c = r.card, big = c.tier === "legend" || c.tier === "mythic", cd = $("shCard"), cx = () => W() / 2, colours = SPARK[c.tier];
+    const r = res, c = r.card, cd = $("shCard"), cx = () => W() / 2, colours = SPARK[c.tier];
     cd.innerHTML = `<div class="sturn"><div class="sback t-${c.tier}" style="background-image:url(${back})"></div><div class="sfront"><span class="fcard big t-${c.tier}">${face(c, true)}</span></div></div>`; cd.classList.remove("hide");
     const turn = cd.firstChild, up = -s.height * .5;
-    const skip = () => { if (run.skip) return; run.skip = true; $("shSkip").classList.add("hide"); if (run.jump) run.jump(); };
-    $("shSkip").onclick = skip; $("shSkip").classList.remove("hide"); if (!big) { let fresh = false; el.onpointerdown = () => { fresh = true; }; el.onclick = e => { if (fresh && !e.target.closest("button")) skip(); }; } // lifting your finger after the tear isn't a skip
-    run.kill.push(() => { el.onclick = el.onpointerdown = null; });
     el.style.setProperty("--glow", `rgb(${LIGHT[c.tier].map(v => Math.round(v * 255)).join()})`);
     let tl = g.timeline();
     cue(tl, () => { snd.burst(); buzz([18, 30, 40]); fx.burst(cx(), tearY(), colours, 60, 13); fx.ring(cx(), tearY(), colours[0], s.height * .8, 10); }, 0);
@@ -383,7 +401,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
 
   function result(run, r, fx) {
     const c = r.card, el = $("packShow"), cd = $("shCard"), g = window.gsap;
-    el.className = `pshow done t-${c.tier}${el.classList.contains("lit") ? " lit" : ""}`; el.onclick = el.onpointerdown = null; $("shSkip").classList.add("hide"); $("shGl").classList.add("hide"); $("shRip").classList.add("hide");
+    el.className = `pshow done t-${c.tier}${el.classList.contains("lit") ? " lit" : ""}`; el.onclick = null; $("shSkip").classList.add("hide"); $("shGl").classList.add("hide"); $("shRip").classList.add("hide");
     if (!el.style.getPropertyValue("--cw")) el.style.setProperty("--cw", `${Math.min(el.clientHeight * .3, 230)}px`);
     cd.classList.remove("hide"); cd.innerHTML = `<div class="stilt"><button type="button" class="fcard big t-${c.tier}" data-film="${c.id}" aria-label="About ${esc(c.title)}">${face(c, true)}<i class="sglare"></i></button></div>`;
     if (g) { g.set(cd, { y: 0, scale: 1 }); g.set("#packShow .srays, #packShow .sbg", { opacity: 1 }); }
@@ -415,6 +433,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     const t = e.target, on = s => t.closest(`[data-${s}]`), box = $("packBox"); let m;
     if (on("close")) { sfx.close(); closeAll(); }
     else if (m = on("open")) { m.disabled = true; openPack(m.dataset.open === "free"); }
+    else if (t.closest(".pstage") && $("packCv")) { const b = box.querySelector("[data-open]"); if (b) b.click(); }
     else if (m = on("tab")) { sfx.flap(); tab = m.dataset.tab; if (tab === "market") mk.view = packs.news ? "mine" : "browse"; render(); box.scrollTop = 0; }
     else if (m = on("mview")) { sfx.flap(); tab = "market"; mk.view = m.dataset.mview; render(); }
     else if (m = on("tier")) { sfx.flap(); tier = m.dataset.tier || null; m.parentNode.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === m)); loadCards(0); }
@@ -422,6 +441,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     else if (m = on("listing")) { sfx.flap(); const l = listings.get(+m.dataset.listing); if (l) listing(l); }
     else if (m = on("back")) { sfx.close(); tab = m.dataset.back; render(); }
     else if (m = on("find")) { sfx.flap(); tab = "market"; mk.view = "browse"; mk.film = +m.dataset.find; mk.filmName = m.dataset.name; render(); box.scrollTop = 0; }
+    else if (m = on("all")) { sfx.flap(); m.parentNode.classList.add("open"); m.remove(); }
     else if (on("mclear")) { sfx.flap(); mk.film = null; render(); }
     else if (m = on("who")) { sfx.profile(); openProfile(m.dataset.who); }
     else if (m = on("film")) openFilm(+m.dataset.film, m.querySelector("img"));
