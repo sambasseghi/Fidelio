@@ -126,7 +126,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   async function ownCard(c) {
     const box = $("packBox"); stopIdle(); box.scrollTop = 0;
     box.innerHTML = `${packX}${back("cards", "Collection")}${bigCard(c)}<div class="pres"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note" id="mkInfo">&nbsp;</p></div>
-      <form class="msell" id="mkSell" novalidate><label for="mkPrice">Your price in coins</label><div class="mrow"><input id="mkPrice" type="number" inputmode="numeric" min="1" max="1000000" step="1" placeholder="100" autocomplete="off"><button class="btn primary">Sell it</button></div>
+      <form class="msell" id="mkSell" novalidate><label for="mkPrice">Your price in coins</label><div class="mrow"><input id="mkPrice" type="number" inputmode="numeric" min="1" max="5000000" step="1" placeholder="100" autocomplete="off"><button class="btn primary">Sell it</button></div>
       <p class="note">Any price you like. Players can also offer you swaps.</p><button type="button" class="btn" id="mkSwapOnly">Swaps only, no price</button></form>
       <div class="pacts mact2"><button type="button" class="btn" data-find="${c.id}" data-name="${esc(c.title)}">See it on the market</button><button type="button" class="btn" data-film="${c.id}">About this film</button></div>`;
     const list = async price => {
@@ -134,7 +134,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
       try { await rpc("market_list", { p_film: c.id, p_price: price }); snd.list(); toast(price ? `${c.title} is up for sale for ${nCoins(price)}.` : `${c.title} is open to swaps.`); tab = "market"; mk.view = "mine"; await loadPacks(); render(); box.scrollTop = 0; }
       catch (e) { toast(e.message); box.querySelectorAll("#mkSell button").forEach(b => b.disabled = false); }
     };
-    $("mkSell").onsubmit = e => { e.preventDefault(); const v = Math.round(+$("mkPrice").value); if (!(v >= 1 && v <= 1000000)) { toast("Pick a price from 1 to 1,000,000 coins."); $("mkPrice").focus(); return; } list(v); };
+    $("mkSell").onsubmit = e => { e.preventDefault(); const v = Math.round(+$("mkPrice").value); if (!(v >= 1 && v <= 5000000)) { toast("Pick a price from 1 to 5,000,000 coins."); $("mkPrice").focus(); return; } list(v); };
     $("mkSwapOnly").onclick = () => list(null);
     try {
       const p = await rpc("market_price", { p_film: c.id }), el = $("mkInfo"); if (!el) return;

@@ -5,7 +5,7 @@ create table if not exists public.market_listings (
   id bigint generated always as identity primary key,
   seller uuid not null references auth.users(id) on delete cascade,
   film_id bigint not null references public.films(id) on delete cascade,
-  price int check (price between 1 and 1000000), -- null: swaps only
+  price int check (price between 1 and 5000000), -- null: swaps only
   status text not null default 'open' check (status in ('open', 'sold', 'swapped', 'cancelled')),
   buyer uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
@@ -19,7 +19,7 @@ create table if not exists public.market_offers (
   listing_id bigint not null references public.market_listings(id) on delete cascade,
   player uuid not null references auth.users(id) on delete cascade,
   cards bigint[] not null default '{}',
-  coins int not null default 0 check (coins between 0 and 1000000),
+  coins int not null default 0 check (coins between 0 and 5000000),
   status text not null default 'open' check (status in ('open', 'accepted', 'declined', 'withdrawn', 'returned')),
   created_at timestamptz not null default now()
 );
@@ -121,7 +121,7 @@ create or replace function public.market_list(p_film bigint, p_price int default
 language plpgsql security definer set search_path = public as $$
 declare u uuid := public.fid_uid(); nid bigint;
 begin
-  if p_price is not null and (p_price < 1 or p_price > 1000000) then raise exception 'Pick a price from 1 to 1,000,000 coins.'; end if;
+  if p_price is not null and (p_price < 1 or p_price > 5000000) then raise exception 'Pick a price from 1 to 5,000,000 coins.'; end if;
   perform pg_advisory_xact_lock(hashtext('market' || u::text));
   if (select count(*) from market_listings where seller = u and status = 'open') >= 50 then raise exception 'You can have 50 cards on the market at once.'; end if;
   perform public.fid_take_card(u, p_film);
@@ -168,7 +168,7 @@ language plpgsql security definer set search_path = public as $$
 declare u uuid := public.fid_uid(); l market_listings; c bigint; mine bigint[] := coalesce(p_cards, '{}');
 begin
   if coalesce(cardinality(mine), 0) > 5 then raise exception 'You can offer up to 5 cards.'; end if;
-  if coalesce(p_coins, 0) < 0 or p_coins > 1000000 then raise exception 'That isn''t a number of coins you can offer.'; end if;
+  if coalesce(p_coins, 0) < 0 or p_coins > 5000000 then raise exception 'That isn''t a number of coins you can offer.'; end if;
   if cardinality(mine) = 0 and coalesce(p_coins, 0) = 0 then raise exception 'Add a card or some coins to your offer.'; end if;
   select * into l from market_listings where id = p_id for update;
   if l.id is null or l.status <> 'open' then raise exception 'Too late. That card has gone.'; end if;
