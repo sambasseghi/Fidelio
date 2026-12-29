@@ -319,33 +319,6 @@ function noise(ctx, { at = 0, dur, gain, freq, q = 1, type = "bandpass", sweep, 
   src.start(t0, Math.random() * .5); src.stop(t0 + dur + .02);
 }
 const sfx = {
-  // Walkout: a low drum for each clue, rising a little each time
-  packClue(i) {
-    const ctx = audio(); if (!ctx) return;
-    tone(ctx, { f: 98 * Math.pow(1.122, i * 2), f2: 60, dur: .4, gain: .2 });
-    noise(ctx, { dur: .12, gain: .05, freq: 900, q: 1 });
-    tone(ctx, { f: 392 * Math.pow(1.122, i * 2), at: .03, dur: .5, gain: .04, type: "triangle", attack: .02 });
-  },
-  // The card lands: a short chime for bronze up to a full shimmering chord for a legend.
-  // Mythic adds a deep boom and a long rising shimmer
-  packCard(tier) {
-    const ctx = audio(); if (!ctx) return;
-    const n = { bronze: 2, silver: 3, gold: 5, legend: 7, mythic: 7 }[tier] || 2;
-    [392, 523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].slice(0, n).forEach((f, i) => {
-      tone(ctx, { f, at: i * .07, dur: tier === "mythic" ? 2.6 : tier === "legend" ? 1.6 : tier === "gold" ? 1 : .45, gain: .075, type: "triangle", attack: .01 });
-      if (n > 3) tone(ctx, { f: f * 2, at: i * .07 + .02, dur: .5, gain: .02 });
-    });
-    tone(ctx, { f: 130.8, f2: 98, dur: .6, gain: n > 3 ? .16 : .08 });
-    if (tier === "mythic") {
-      tone(ctx, { f: 65.4, f2: 41, dur: 1.8, gain: .24 }); noise(ctx, { dur: 1.2, gain: .1, freq: 500, sweep: 6000, q: .6 });
-      for (let i = 0; i < 20; i++) tone(ctx, { f: 1568 * Math.pow(1.0595, i), at: .5 + i * .08, dur: .5, gain: .02 });
-    }
-    if (tier === "legend") for (let i = 0; i < 9; i++) tone(ctx, { f: 2093 + Math.random() * 2000, at: .55 + i * .1, dur: .3, gain: .018 });
-  },
-  coins() {
-    const ctx = audio(); if (!ctx) return;
-    [[1318.5, 0], [1760, .07]].forEach(([f, at]) => tone(ctx, { f, at, dur: .28, gain: .05, attack: .002 }));
-  },
   // Ticket: a quick papery flick and a soft snap, like tearing off a cinema stub.
   ticket() {
     const ctx = audio(); if (!ctx) return;
@@ -763,7 +736,7 @@ $("dayOv").addEventListener("click", e => {
 
 /* ---------- film packs and the market: see packs.js ---------- */
 const { loadPacks, renderPacksBtn, openPacks, checkFree, gotCoins, canBuy, coinIco, nCoins } = initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audio, tone, noise, configured, isNetErr,
-  openFilm: (id, img) => openFilm(id, img), openProfile: n => openProfile(n), getMe: () => me });
+  openFilm: (id, img) => openFilm(id, img), openProfile: n => openProfile(n), getMe: () => me, duck: on => music.setDuck(on) });
 
 // When the countdown warning starts, in seconds, for each round length
 const WARN = { 1: 10, 5: 30, 15: 30, 30: 30 };

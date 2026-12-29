@@ -1,6 +1,8 @@
 // Film packs, the card collection and the player market.
 // The server picks every film and keeps every coin. This only puts on the show.
-export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audio, tone, noise, openFilm, openProfile, configured, isNetErr, getMe }) {
+import { makePackSound } from "./packsound.js";
+
+export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audio, tone, noise, openFilm, openProfile, configured, isNetErr, getMe, duck }) {
   let packs = null, packSeq = 0, tab = "packs", tier = null, query = "", by = "type", shown = 0, art3d = null, idle = null;
   const mk = { view: "browse", q: "", tier: "", sort: "new", film: null, filmName: "" };
   const TIERS = [["mythic", "Mythic"], ["legend", "Legend"], ["gold", "Gold"], ["silver", "Silver"], ["bronze", "Bronze"]], TIER_NAME = Object.fromEntries(TIERS);
@@ -88,7 +90,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
       <div class="mrow msel"><select id="packBy" aria-label="Sort by">${[["type", "Sort by card type"], ["franchise", "Sort by franchise"], ["director", "Sort by director"]].map(([k, n]) => `<option value="${k}" ${k === by ? "selected" : ""}>${n}</option>`).join("")}</select></div>
       ${have > 12 ? search("packQ", query, "Search your cards") : ""}<div class="pgrid" id="packGrid"></div><button class="btn dmore hide" id="packMore">Show more</button>` : `<p class="note">Nothing here yet. Open your first pack to start it, or buy a card from the market.</p>`}`;
     const q = $("packQ"); if (q) q.oninput = () => later(() => { query = q.value.trim(); loadCards(0); });
-    if ($("packBy")) $("packBy").onchange = e => { sfx.flap(); by = e.target.value; loadCards(0); };
+    if ($("packBy")) $("packBy").onchange = e => { snd.tab(); by = e.target.value; loadCards(0); };
     if (have) loadCards(0);
   }
   // Cards under a heading for each franchise or director, with how many of theirs you've got
@@ -129,7 +131,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
       <div class="pacts mact2"><button type="button" class="btn" data-find="${c.id}" data-name="${esc(c.title)}">See it on the market</button><button type="button" class="btn" data-film="${c.id}">About this film</button></div>`;
     const list = async price => {
       box.querySelectorAll("#mkSell button").forEach(b => b.disabled = true);
-      try { await rpc("market_list", { p_film: c.id, p_price: price }); snd.sell(); toast(price ? `${c.title} is up for sale for ${nCoins(price)}.` : `${c.title} is open to swaps.`); tab = "market"; mk.view = "mine"; await loadPacks(); render(); box.scrollTop = 0; }
+      try { await rpc("market_list", { p_film: c.id, p_price: price }); snd.list(); toast(price ? `${c.title} is up for sale for ${nCoins(price)}.` : `${c.title} is open to swaps.`); tab = "market"; mk.view = "mine"; await loadPacks(); render(); box.scrollTop = 0; }
       catch (e) { toast(e.message); box.querySelectorAll("#mkSell button").forEach(b => b.disabled = false); }
     };
     $("mkSell").onsubmit = e => { e.preventDefault(); const v = Math.round(+$("mkPrice").value); if (!(v >= 1 && v <= 1000000)) { toast("Pick a price from 1 to 1,000,000 coins."); $("mkPrice").focus(); return; } list(v); };
@@ -166,7 +168,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     const more = $("mkMore"); more.classList.toggle("hide", list.length < 40); more.onclick = () => loadMarket(from + 40);
   }
   // Anything that can't be undone asks for a second tap
-  const twice = (b, sure, go) => { let armed = 0; const was = b.innerHTML; b.onclick = async () => { if (!armed) { sfx.flap(); b.innerHTML = sure; armed = setTimeout(() => { armed = 0; if (b.isConnected) b.innerHTML = was; }, 3500); return; } clearTimeout(armed); armed = 0; b.disabled = true; try { await go(); } catch (e) { toast(isNetErr(e) ? "You lost connection. Check your market before trying again." : e.message); b.disabled = false; b.innerHTML = was; } }; };
+  const twice = (b, sure, go) => { let armed = 0; const was = b.innerHTML; b.onclick = async () => { if (!armed) { snd.arm(); b.innerHTML = sure; armed = setTimeout(() => { armed = 0; if (b.isConnected) b.innerHTML = was; }, 3500); return; } clearTimeout(armed); armed = 0; b.disabled = true; try { await go(); } catch (e) { toast(isNetErr(e) ? "You lost connection. Check your market before trying again." : e.message); b.disabled = false; b.innerHTML = was; } }; };
   function listing(l) {
     const box = $("packBox"), c = l.card, short = (l.price || 0) - packs.coins; box.scrollTop = 0;
     box.innerHTML = `${packX}${back("market", "Market")}${bigCard(c)}<div class="pres"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2>
@@ -174,17 +176,17 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
       <div class="pacts">${l.mine ? `<button class="btn" data-mview="mine">Go to My market</button>` : `${l.price ? (short > 0 ? `<p class="note pshort">It costs ${nCoins(l.price)}. You need ${num(short)} more.</p>` : `<button class="btn primary" id="mkBuy">Buy for ${coinIco}${num(l.price)}</button>`) : ""}
       ${l.offered ? `<p class="note pshort">You've sent an offer. It's in My market.</p>` : `<button class="btn ${l.price ? "" : "primary"}" id="mkOffer">Offer a swap</button>`}`}<button class="btn" data-film="${c.id}">About this film</button></div>`;
     if ($("mkBuy")) twice($("mkBuy"), `Tap again to buy for ${coinIco}${num(l.price)}`, async () => {
-      const r = await rpc("market_buy", { p_id: l.id, p_price: l.price }); packs.coins = r.coins; snd.sell(); if (!calm() && ["gold", "legend", "mythic"].includes(c.tier)) confetti();
+      const r = await rpc("market_buy", { p_id: l.id, p_price: l.price }); packs.coins = r.coins; snd.buy(); if (!calm() && ["gold", "legend", "mythic"].includes(c.tier)) confetti();
       toast(r.copies > 1 ? `${c.title} is yours. You now have ${r.copies}.` : `${c.title} is yours.`); await loadPacks(); tab = "cards"; tier = null; query = ""; render(); box.scrollTop = 0;
     });
-    if ($("mkOffer")) $("mkOffer").onclick = () => { sfx.flap(); offer(l); };
+    if ($("mkOffer")) $("mkOffer").onclick = () => { snd.lift(); offer(l); };
   }
   function offer(l) {
     const box = $("packBox"), pick = new Map(); let q = "", seq = 0; const mine = new Map(); box.scrollTop = 0;
     box.innerHTML = `${packX}<button type="button" class="link pback" id="ofBack">‹ Back</button><h2>Offer a swap</h2><div class="mwant">${thumb(l.card)}<p>For <b>${esc(l.card.title)}</b> from ${esc(l.seller)}.<br><span class="note">Pick up to 5 cards, add coins, or both. They're held until ${esc(l.seller)} answers, and you can take the offer back any time.</span></p></div>
       <div class="mpicked" id="ofPicked" aria-live="polite"></div>${search("ofQ", "", "Search your cards")}<div class="pgrid mpick" id="ofGrid"></div>
       <div class="mfoot"><label for="ofCoins">Coins to add <small>(you have ${num(packs.coins)})</small></label><div class="mrow"><input id="ofCoins" type="number" inputmode="numeric" min="0" max="${packs.coins}" step="1" placeholder="0" autocomplete="off"><button class="btn primary" id="ofSend">Send offer</button></div></div>`;
-    $("ofBack").onclick = () => { sfx.close(); listing(l); };
+    $("ofBack").onclick = () => { snd.put(); listing(l); };
     const count = () => [...pick.values()].reduce((a, b) => a + b, 0);
     const drawPick = () => {
       $("ofPicked").innerHTML = count() ? [...pick].map(([id, n]) => Array(n).fill(`<button type="button" class="mrm" data-rm="${id}" aria-label="Take out ${esc(mine.get(id).title)}">${thumb({ ...mine.get(id), copies: 0 })}</button>`).join("")).join("") : `<p class="note">No cards picked yet.</p>`;
@@ -192,13 +194,13 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     };
     const load = async () => { const s = ++seq; let list; try { list = await rpc("my_cards", { p_tier: null, p_offset: 0, p_limit: 120, p_q: q || null }); } catch (e) { return; } const g = $("ofGrid"); if (s !== seq || !g) return; list.forEach(c => mine.set(c.id, c)); g.innerHTML = list.map(c => cardHtml(c, `data-pick="${c.id}"`)).join("") || `<p class="note">${q ? "No cards match that." : "You don't have any cards to offer yet, but you can offer coins."}</p>`; drawPick(); };
     $("ofQ").oninput = e => later(() => { q = e.target.value.trim(); load(); });
-    $("ofGrid").onclick = e => { const b = e.target.closest("[data-pick]"); if (!b) return; const id = +b.dataset.pick, n = pick.get(id) || 0; if (count() >= 5) { toast("That's 5 cards, the most you can offer."); return; } if (n >= mine.get(id).copies) { toast("That's all the copies you have."); return; } pick.set(id, n + 1); sfx.flap(); drawPick(); };
-    $("ofPicked").onclick = e => { const b = e.target.closest("[data-rm]"); if (!b) return; const id = +b.dataset.rm, n = pick.get(id); n > 1 ? pick.set(id, n - 1) : pick.delete(id); sfx.close(); drawPick(); };
+    $("ofGrid").onclick = e => { const b = e.target.closest("[data-pick]"); if (!b) return; const id = +b.dataset.pick, n = pick.get(id) || 0; if (count() >= 5) { toast("That's 5 cards, the most you can offer."); return; } if (n >= mine.get(id).copies) { toast("That's all the copies you have."); return; } pick.set(id, n + 1); snd.add(count() - 1); drawPick(); };
+    $("ofPicked").onclick = e => { const b = e.target.closest("[data-rm]"); if (!b) return; const id = +b.dataset.rm, n = pick.get(id); n > 1 ? pick.set(id, n - 1) : pick.delete(id); snd.remove(); drawPick(); };
     $("ofSend").onclick = async () => {
       const coins = Math.round(+$("ofCoins").value || 0), list = [...pick].flatMap(([id, n]) => Array(n).fill(id));
       if (!list.length && !coins) { toast("Add a card or some coins first."); return; } if (coins < 0 || coins > packs.coins) { toast(`You have ${nCoins(packs.coins)}.`); return; }
       $("ofSend").disabled = true;
-      try { await rpc("market_offer", { p_id: l.id, p_cards: list, p_coins: coins }); snd.sell(); toast(`Offer sent to ${l.seller}.`); mk.view = "mine"; tab = "market"; await loadPacks(); render(); box.scrollTop = 0; } catch (e) { toast(e.message); if ($("ofSend")) $("ofSend").disabled = false; }
+      try { await rpc("market_offer", { p_id: l.id, p_cards: list, p_coins: coins }); snd.send(); toast(`Offer sent to ${l.seller}.`); mk.view = "mine"; tab = "market"; await loadPacks(); render(); box.scrollTop = 0; } catch (e) { toast(e.message); if ($("ofSend")) $("ofSend").disabled = false; }
     };
     load();
   }
@@ -214,31 +216,20 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
       ${d.offers.length ? `<h3 class="dayh">Offers you've made <small>${d.offers.length}</small></h3>${d.offers.map(o => `<div class="mline"><div class="mtop">${thumb(o.card)}<div><b>${esc(o.card.title)}</b><p class="mwho">from ${esc(o.seller)}</p></div><button class="btn" data-withdraw="${o.id}">Take back</button></div>${swapHtml(o)}</div>`).join("")}` : ""}
       ${d.news.length ? `<h3 class="dayh">What's happened</h3><ul class="mnews">${d.news.map(n => `<li class="${n.fresh ? "fresh" : ""}"><span>${(NEWS[n.kind] || (() => ""))({ ...n, w: n.who ? esc(n.who) : "Someone" })}</span><small>${ago(n.at)}</small></li>`).join("")}</ul>` : ""}`;
     const redo = async () => { await loadPacks(); if (tab === "market" && mk.view === "mine" && $("mkMine")) renderMine(); };
-    const act = (sel, fn, arg, msg) => el.querySelectorAll(`[data-${sel}]`).forEach(b => b.onclick = async () => { b.disabled = true; try { await rpc(fn, arg(+b.dataset[sel])); sfx.close(); toast(msg); } catch (e) { toast(e.message); } redo(); });
+    const act = (sel, fn, arg, msg) => el.querySelectorAll(`[data-${sel}]`).forEach(b => b.onclick = async () => { b.disabled = true; try { await rpc(fn, arg(+b.dataset[sel])); sel === "no" ? snd.no() : snd.home(); toast(msg); } catch (e) { toast(e.message); } redo(); });
     act("cancel", "market_cancel", id => ({ p_id: id }), "It's back in your collection."); act("withdraw", "market_withdraw", id => ({ p_offer: id }), "Your offer is back with you."); act("no", "market_answer", id => ({ p_offer: id, p_yes: false }), "Offer turned down.");
-    el.querySelectorAll("[data-yes]").forEach(b => twice(b, "Tap again to swap", async () => { await rpc("market_answer", { p_offer: +b.dataset.yes, p_yes: true }); snd.sell(); toast("Swapped. It's all in your collection."); redo(); }));
+    el.querySelectorAll("[data-yes]").forEach(b => twice(b, "Tap again to swap", async () => { await rpc("market_answer", { p_offer: +b.dataset.yes, p_yes: true }); snd.deal(); toast("Swapped. It's all in your collection."); redo(); }));
   }
 
-  /* ---------- sounds for the opening ---------- */
+  /* ---------- sounds ----------
+     The tear and the burst of light are here. Everything else is in packsound.js. */
   const A = f => (...a) => { const c = audio(); if (c) f(c, ...a); };
-  const snd = {
-    sell: A(c => { [[1318.5, 0], [1760, .07], [2093, .16]].forEach(([f, at]) => tone(c, { f, at, dur: .3, gain: .05, attack: .002 })); noise(c, { dur: .08, gain: .08, freq: 2400 }); }),
+  const snd = Object.assign(makePackSound(audio, () => S.fx * S.fx * .95), {
     rustle: A(c => { for (let i = 0; i < 5; i++) noise(c, { at: i * .05 + Math.random() * .03, dur: .06, gain: .05, freq: 3200 + Math.random() * 3000, q: .8 }); }),
-    // foil giving way under your finger, a bit higher as it goes
+    // foil giving way, a bit higher as it goes
     rip: A((c, p, v) => { noise(c, { dur: .05 + v * .05, gain: .1 + v * .12, freq: 1500 + p * 2600 + Math.random() * 900, sweep: 4200 + p * 3000, q: .9 }); if (Math.random() < .5) noise(c, { at: .015, dur: .02, gain: .16, freq: 6500, q: 2 }); }),
     burst: A(c => { noise(c, { dur: .5, gain: .26, freq: 1400, sweep: 7500, q: .6 }); tone(c, { f: 120, f2: 42, dur: .7, gain: .26 }); tone(c, { f: 784, at: .04, dur: .9, gain: .05, type: "triangle" }); tone(c, { f: 1174.7, at: .1, dur: .9, gain: .04, type: "triangle" }); }),
-    rise: A(c => { tone(c, { f: 180, f2: 720, dur: .9, gain: .06, type: "triangle", attack: .2 }); noise(c, { dur: .8, gain: .06, freq: 500, sweep: 3800, q: .8 }); }),
-    flip: A(c => { noise(c, { dur: .22, gain: .13, freq: 700, sweep: 3600, q: .8 }); }),
-    boom: A(c => { tone(c, { f: 78, f2: 36, dur: 1, gain: .28 }); noise(c, { dur: .25, gain: .1, freq: 260, q: .7 }); }),
-    curtain: A(c => { noise(c, { dur: .75, gain: .14, freq: 420, sweep: 1300, q: .6 }); }),
-    roll: A((c, d) => { const n = Math.floor(d / .045); for (let i = 0; i < n; i++) noise(c, { at: i * .045, dur: .05, gain: .03 + .09 * i / n, freq: 240 + 60 * (i % 2), q: .9 }); }),
-    camera: A(c => { noise(c, { dur: .03, gain: .12, freq: 5200, q: 1.4 }); noise(c, { at: .05, dur: .05, gain: .07, freq: 2600, q: 1.4 }); }),
-    fanfare: A(c => { [[392, 0, .16], [523.25, .16, .16], [659.25, .32, .16], [783.99, .48, 1.5], [523.25, .48, 1.5], [659.25, .48, 1.5], [1046.5, .48, 1.7]].forEach(([f, at, d]) => { tone(c, { f, at, dur: d, gain: .075, type: "sawtooth", attack: .02 }); tone(c, { f: f * 2, at, dur: d, gain: .025, type: "triangle", attack: .02 }); }); tone(c, { f: 98, f2: 60, at: .48, dur: 1.3, gain: .24 }); for (let i = 0; i < 10; i++) tone(c, { f: 2093 + Math.random() * 2100, at: .7 + i * .1, dur: .3, gain: .016 }); }),
-    reel: A((c, d) => { for (let i = 0; i < d / .055; i++) noise(c, { at: i * .055, dur: .02, gain: .05, freq: 1900 + (i % 2) * 700, q: 2.5 }); }),
-    beep: A((c, last) => tone(c, { f: last ? 1400 : 1000, dur: last ? .5 : .11, gain: .11 })),
-    burn: A(c => { noise(c, { dur: 1.5, gain: .16, freq: 300, sweep: 5000, q: .5 }); for (let i = 0; i < 22; i++) noise(c, { at: Math.random() * 1.2, dur: .02, gain: .14, freq: 2500 + Math.random() * 4000, q: 3 }); tone(c, { f: 55, f2: 220, dur: 1.5, gain: .16, attack: .9 }); }),
-    mythic: A(c => { tone(c, { f: 65.4, f2: 32.7, dur: 2.6, gain: .32 }); noise(c, { dur: 1.3, gain: .15, freq: 400, sweep: 7000, q: .5 }); [130.8, 196, 261.6, 329.6, 392, 493.9, 587.3, 784].forEach((f, i) => { tone(c, { f, at: i * .035, dur: 3.2, gain: .06, type: "triangle", attack: .12 }); tone(c, { f: f * 1.006, at: i * .035, dur: 3, gain: .035, attack: .2 }); }); for (let i = 0; i < 26; i++) tone(c, { f: 1568 * Math.pow(1.0595, (i * 7) % 24), at: .3 + i * .085, dur: .5, gain: .017 }); }),
-  };
+  });
   const buzz = p => { try { if (navigator.vibrate && !calm()) navigator.vibrate(p); } catch (e) {} };
 
   /* ---------- sparks, rings and flashbulbs ---------- */
@@ -274,13 +265,14 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   const LIGHT = { bronze: [1, .62, .34], silver: [.82, .9, 1], gold: [1, .78, .25], legend: [1, .5, .22], mythic: [.72, .45, 1] };
   const SPARK = { bronze: ["#ffb877", "#d08c56", "#fff"], silver: ["#fff", "#cfe2ff", "#aeb9c9"], gold: ["#ffe08a", "#f0c04c", "#fff"], legend: ["#ffb35e", "#ff7a4a", "#ffe9a8", "#fff"], mythic: ["#ff9ad5", "#c79bff", "#7fd6ff", "#9dffd9", "#ffe59a"] };
   let show = null; // the opening that's on screen
-  function endShow() { if (!show) return; const s = show; show = null; s.off = true; s.kill.forEach(f => { try { f(); } catch (e) {} }); $("packShow").classList.add("hide"); $("packShow").innerHTML = ""; }
+  function endShow() { if (!show) return; const s = show; show = null; s.off = true; snd.cut(.45); duck(false); s.kill.forEach(f => { try { f(); } catch (e) {} }); $("packShow").classList.add("hide"); $("packShow").innerHTML = ""; }
   async function openPack(free) {
     stopIdle(); endShow();
     const run = show = { off: false, kill: [], skip: false }, el = $("packShow"), g = window.gsap, quiet = calm() || !g;
     const get = () => rpc("open_pack", { p_free: free });
     const fail = async e => { if (run.off) return; toast(isNetErr(e) ? "You lost connection. If a pack was used, the card will be in your collection." : e.message); endShow(); await loadPacks(); if (!$("packOv").classList.contains("hide")) render(); };
     const got = r => { packs.coins = r.coins; if (free) packs.free = false; if (!r.dup) packs.owned[r.card.tier] = (packs.owned[r.card.tier] || 0) + 1; renderPacksBtn(); if (r.card.poster) { r.img = new Image(); r.img.src = TM + "w500" + r.card.poster; } return r; };
+    if (!free) snd.spend(); duck(true);
     audio(); el.className = "pshow"; el.innerHTML = `<div class="sbg"></div><div class="srays"></div><canvas class="scv" id="shFx"></canvas><div class="scard hide" id="shCard"></div><canvas class="scv" id="shGl"></canvas><div class="sover" id="shOver"></div><canvas class="scv hide" id="shLead"></canvas><div class="sflash" id="shFlash"></div>
       <div class="sbar"><button class="xbtn" id="shX" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div><button type="button" class="sgo hide" id="shRip">${matchMedia("(hover: hover)").matches ? "Click" : "Tap"} the pack to open it</button><button type="button" class="btn sskip hide" id="shSkip">Skip</button><div class="sres hide" id="shRes"></div>`;
     $("shX").onclick = () => { sfx.close(); endShow(); render(); };
@@ -301,7 +293,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     const cue = (tl, f, at) => tl.call(() => { if (!run.off && !run.skip) f(); }, null, at);
 
     // it drops in
-    snd.rustle(); g.from(s, { y: y0 + 2.4, rz: .5, duration: .75, ease: "back.out(1.25)" });
+    snd.rustle(); snd.arrive(); g.from(s, { y: y0 + 2.4, rz: .5, duration: .75, ease: "back.out(1.25)" });
     const rip = $("shRip"); rip.classList.remove("hide");
     const wide = () => s.height * .65, tearY = () => H() / 2 - (s.y + .74) * unit(), leftX = () => W() / 2 - wide() / 2;
     let res = null, asked = null, done = false, lastTick = 0, cols = ["#ffe08a", "#fff", "#f0c04c"];
@@ -312,7 +304,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
       fx.tear(s.dir > 0 ? leftX() + wide() * v : leftX() + wide() * (1 - v), tearY(), s.dir, cols, 3);
     };
     let opened = () => {};
-    const skip = () => { if (run.skip) return; run.skip = true; $("shSkip").classList.add("hide"); opened(); if (run.jump) run.jump(); };
+    const skip = () => { if (run.skip) return; run.skip = true; snd.cut(); $("shSkip").classList.add("hide"); opened(); if (run.jump) run.jump(); };
     $("shSkip").onclick = skip; $("shSkip").classList.remove("hide");
     await new Promise(next => {
       const finish = opened = async () => {
@@ -341,7 +333,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     cue(tl, () => { snd.burst(); buzz([18, 30, 40]); fx.burst(cx(), tearY(), colours, 60, 13); fx.ring(cx(), tearY(), colours[0], s.height * .8, 10); }, 0);
     tl.to(s, { fly: 1, duration: .7, ease: "power1.in" }, 0).to(s, { strip: 0, duration: .01 }, .7).fromTo(s, { glowA: 1.2 }, { glowA: 2.1, duration: .18 }, 0).to(s, { glowA: 1.3, duration: .5 }, .2)
       .to(s, { height: s.height * .97, duration: .08, yoyo: true, repeat: 1 }, 0).to(s, { float: 0, duration: .3 }, 0).to(".pshow .sbg", { opacity: 1, duration: .4 }, 0);
-    cue(tl, () => snd.rise(), .3);
+    cue(tl, () => snd.rise(c.tier), .3);
     tl.fromTo(cd, { y: s.height * .06, scale: .97 }, { y: up, duration: .95, ease: "power2.inOut" }, .32);
     tl.to(s, { y: y0 - 3.6, rz: .22, duration: .62, ease: "power2.in" }, 1.2).to(s, { glowA: 0, duration: .4 }, 1.25).to(cd, { y: 0, scale: 1, duration: .6, ease: "power2.inOut" }, 1.35);
     await play(tl); if (run.off) return; $("shGl").classList.add("hide"); pack.stop();
@@ -354,11 +346,11 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     const tl = g.timeline(); let t = .05; const over = $("shOver");
     if (c.tier === "gold") {
       over.innerHTML = `<p class="pclue t-gold" id="shClue"></p>`; tl.to(cd, { scale: .001, duration: .35, ease: "back.in(1.6)" }, 0).to("#packShow .srays", { opacity: .8, duration: .5 }, 0); t = .4;
-      [c.year, c.genre, c.director].filter(Boolean).forEach((v, i) => { cue(tl, () => { const e = $("shClue"); e.textContent = v; e.style.animation = "none"; void e.offsetWidth; e.style.animation = ""; sfx.packClue(i); fx.ring(cx(), mid(), colours[1], 220, 5, .6); }, t); t += 1.02; });
+      [c.year, c.genre, c.director].filter(Boolean).forEach((v, i, all) => { cue(tl, () => { const e = $("shClue"); e.textContent = v; e.style.animation = "none"; void e.offsetWidth; e.style.animation = ""; snd.clue(i, all.length); fx.ring(cx(), mid(), colours[1], 220, 5, .6); }, t); t += 1.02; });
       cue(tl, () => { over.innerHTML = ""; }, t); tl.to(cd, { scale: 1, duration: .45, ease: "back.out(1.7)" }, t); t += .3;
     } else tl.to("#packShow .srays", { opacity: .5, duration: .4 }, 0);
     cue(tl, () => snd.flip(), t); tl.to(cd, { scale: 1.12, duration: .22, ease: "power2.out" }, t).to(turn, { rotateY: 180, duration: .55, ease: "power2.inOut" }, t).to(cd, { scale: 1, duration: .35, ease: "back.out(2)" }, t + .36);
-    cue(tl, () => { flash(c.tier === "gold" ? .85 : .45); fx.burst(cx(), mid(), colours, c.tier === "gold" ? 90 : 34, c.tier === "gold" ? 15 : 9); if (c.tier === "gold") fx.ring(cx(), mid(), colours[0], H() * .6, 16); }, t + .3);
+    cue(tl, () => { run.heard = true; snd.reveal(c.tier); flash(c.tier === "gold" ? .85 : .45); fx.burst(cx(), mid(), colours, c.tier === "gold" ? 90 : 34, c.tier === "gold" ? 15 : 9); if (c.tier === "gold") fx.ring(cx(), mid(), colours[0], H() * .6, 16); }, t + .3);
     await play(tl);
   }
   // Legend: a film premiere. Curtains close on the card, searchlights find the credits, the curtains fly open.
@@ -366,16 +358,16 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     const over = $("shOver"); over.innerHTML = `<i class="sbeam b1"></i><i class="sbeam b2"></i><div class="scurt l"></div><div class="scurt r"></div><div class="spel"></div><i class="spool"></i><p class="scred" id="shCred"></p>`;
     const tl = g.timeline(), q = s => over.querySelector(s), cr = $("shCred"); let t = .75;
     g.set(".scurt.l", { xPercent: -102 }); g.set(".scurt.r", { xPercent: 102 }); g.set(".spel", { yPercent: -110 });
-    cue(tl, () => snd.curtain(), 0); tl.to(".spel", { yPercent: 0, duration: .5, ease: "power2.out" }, 0).to([q(".l"), q(".r")], { xPercent: 0, duration: .72, ease: "power3.inOut" }, .08);
-    cue(tl, () => { snd.boom(); buzz(30); }, .7);
+    cue(tl, () => snd.curtainClose(), 0); tl.to(".spel", { yPercent: 0, duration: .5, ease: "power2.out" }, 0).to([q(".l"), q(".r")], { xPercent: 0, duration: .72, ease: "power3.inOut" }, .08);
+    cue(tl, () => buzz(30), .7);
     tl.fromTo(".spool", { opacity: 0, scale: .3 }, { opacity: 1, scale: 1, duration: .4, ease: "power2.out" }, .85);
     const lines = [["Tonight, a film from", c.year], ["In the world of", c.genre], ["Directed by", c.director]].filter(l => l[1]);
-    lines.forEach(([a, b], i) => { cue(tl, () => { cr.innerHTML = `<small>${a}</small>${esc(String(b))}`; g.fromTo(cr, { opacity: 0, scale: 1.35 }, { opacity: 1, scale: 1, duration: .4, ease: "power3.out" }); sfx.packClue(i); fx.ring(cx(), mid(), "#ffcf7a", 260, 5, .6); }, t + .3); t += 1.15; });
+    lines.forEach(([a, b], i) => { cue(tl, () => { cr.innerHTML = `<small>${a}</small>${esc(String(b))}`; g.fromTo(cr, { opacity: 0, scale: 1.35 }, { opacity: 1, scale: 1, duration: .4, ease: "power3.out" }); snd.credit(i, lines.length); fx.ring(cx(), mid(), "#ffcf7a", 260, 5, .6); }, t + .3); t += 1.15; });
     t += .3; cue(tl, () => { snd.roll(1.1); g.to(cr, { opacity: 0, duration: .25 }); }, t); tl.to(".spool", { scale: .55, duration: 1, ease: "power1.in" }, t).fromTo([q(".l"), q(".r")], { x: 0 }, { x: 3, immediateRender: false, duration: .05, repeat: 19, yoyo: true }, t); t += 1.08;
-    cue(tl, () => { snd.fanfare(); snd.curtain(); flash(1, .8); buzz([40, 40, 90]); fx.burst(cx(), mid(), colours, 150, 20); fx.ring(cx(), mid(), "#ffd98a", H() * .8, 22, 1); el.classList.add("lit"); }, t);
+    cue(tl, () => { run.heard = true; snd.fanfare(); flash(1, .8); buzz([40, 40, 90]); fx.burst(cx(), mid(), colours, 150, 20); fx.ring(cx(), mid(), "#ffd98a", H() * .8, 22, 1); el.classList.add("lit"); }, t);
     tl.set(".spool", { opacity: 0 }, t).to(".scurt.l", { xPercent: -84, duration: .85, ease: "power4.out" }, t).to(".scurt.r", { xPercent: 84, duration: .85, ease: "power4.out" }, t).to(".sbeam", { opacity: 1, duration: .3 }, t).to("#packShow .srays", { opacity: 1, duration: .5 }, t);
     tl.fromTo(cd, { scale: .5 }, { scale: 1.16, duration: .75, ease: "power3.out", immediateRender: false }, t).fromTo(turn, { rotateY: -540 }, { rotateY: 180, duration: 1.35, ease: "power3.out", immediateRender: false }, t).to(cd, { scale: 1, duration: .6, ease: "power2.inOut" }, t + .75);
-    for (let i = 0; i < 11; i++) cue(tl, () => { const s = Math.random() < .5; fx.flash(s ? Math.random() * W() * .25 : W() * (.75 + Math.random() * .25), H() * (.35 + Math.random() * .5), 90 + Math.random() * 90); snd.camera(); }, t + .25 + i * .15);
+    for (let i = 0; i < 11; i++) cue(tl, () => { const s = Math.random() < .5; fx.flash(s ? Math.random() * W() * .25 : W() * (.75 + Math.random() * .25), H() * (.35 + Math.random() * .5), 90 + Math.random() * 90); snd.camera(s ? -.8 : .8); }, t + .25 + i * .15);
     cue(tl, () => confetti(), t + .25);
     await play(tl); if (run.skip && !run.off) { el.classList.add("lit"); g.set(".scurt.l", { xPercent: -84 }); g.set(".scurt.r", { xPercent: 84 }); g.set(".spool, .scred", { opacity: 0 }); }
   }
@@ -388,19 +380,18 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     cd.insertAdjacentHTML("beforebegin", `<div class="scosmos"></div>`); over.innerHTML = `<p class="smyth" aria-hidden="true">${[..."MYTHIC"].map(l => `<span>${l}</span>`).join("")}</p>`; g.set(".scosmos", { opacity: 0 }); g.set(".smyth span", { opacity: 0 });
     const tl = g.timeline(), clues = [c.year, c.genre, c.director];
     // lights out first, for a beat
-    cue(tl, () => snd.boom(), 0); tl.to(cd, { scale: 0, duration: .4, ease: "back.in(2)" }, 0).to("#packShow .srays", { opacity: 0, duration: .2 }, 0).fromTo("#shFlash", { backgroundColor: "#000", opacity: 0 }, { opacity: 1, duration: .3, immediateRender: false }, .2);
-    let t = .85; cue(tl, () => { lead.classList.remove("hide"); requestAnimationFrame(draw); snd.reel(3.1); }, t); tl.to("#shFlash", { opacity: 0, duration: .12 }, t);
-    ["3", "2", "1"].forEach((n, i) => { cue(tl, () => { o.n = n; o.clue = clues[i] ? String(clues[i]) : ""; snd.beep(i === 2); buzz(20); }, t); tl.fromTo(o, { sweep: 0 }, { sweep: i === 2 ? .62 : 1, duration: 1, ease: "none", immediateRender: false }, t); t += 1; });
+    cue(tl, () => snd.blackout(), 0); tl.to(cd, { scale: 0, duration: .4, ease: "back.in(2)" }, 0).to("#packShow .srays", { opacity: 0, duration: .2 }, 0).fromTo("#shFlash", { backgroundColor: "#000", opacity: 0 }, { opacity: 1, duration: .3, immediateRender: false }, .2);
+    let t = .85; cue(tl, () => { lead.classList.remove("hide"); requestAnimationFrame(draw); snd.reel(); }, t); tl.to("#shFlash", { opacity: 0, duration: .12 }, t);
+    ["3", "2", "1"].forEach((n, i) => { cue(tl, () => { o.n = n; o.clue = clues[i] ? String(clues[i]) : ""; snd.count(i); buzz(20); }, t); tl.fromTo(o, { sweep: 0 }, { sweep: i === 2 ? .62 : 1, duration: 1, ease: "none", immediateRender: false }, t); t += 1; });
     // it jams, then burns through
     cue(tl, () => { snd.burn(); g.set(".scosmos", { opacity: 1 }); }, t + .12); tl.fromTo(o, { burn: 0 }, { burn: 1, duration: 1.35, ease: "power1.in" }, t + .12); t += 1.3;
-    cue(tl, () => { live = false; lead.classList.add("hide"); g.set("#shFlash", { backgroundColor: "#fff" }); flash(.9, .9); snd.mythic(); buzz([60, 40, 60, 40, 160]); el.classList.add("quake");
+    cue(tl, () => { live = false; lead.classList.add("hide"); g.set("#shFlash", { backgroundColor: "#fff" }); flash(.9, .9); run.heard = true; snd.mythic(); buzz([60, 40, 60, 40, 160]); el.classList.add("quake");
       fx.burst(cx(), mid(), colours, 130, 22); fx.burst(cx(), mid(), colours, 70, 17, "shard"); colours.forEach((k, i) => setTimeout(() => { if (!run.off) fx.ring(cx(), mid(), k, H() * (.5 + i * .12), 16, 1.1); }, i * 90)); }, t);
     tl.fromTo(cd, { scale: .02, y: -40 }, { scale: 1.2, y: 0, duration: 1.7, ease: "expo.out", immediateRender: false }, t).fromTo(turn, { rotateY: -1260, rotateX: 40, rotateZ: -24 }, { rotateY: 180, rotateX: 0, rotateZ: 0, duration: 2.2, ease: "power4.out", immediateRender: false }, t).to(cd, { scale: 1, duration: .7, ease: "power2.inOut" }, t + 1.75);
-    tl.fromTo(".smyth span", { opacity: 0, scale: 3.4, y: -30 }, { opacity: 1, scale: 1, y: 0, duration: .32, stagger: .1, ease: "power3.in" }, t + .75); for (let i = 0; i < 6; i++) cue(tl, () => { tone2(i); buzz(14); }, t + 1.05 + i * .1);
-    cue(tl, () => confetti(), t + 1.7); tl.to({}, { duration: .3 }, t + 2.45);
+    tl.fromTo(".smyth span", { opacity: 0, scale: 3.4, y: -30 }, { opacity: 1, scale: 1, y: 0, duration: .32, stagger: .1, ease: "power3.in" }, t + .75); for (let i = 0; i < 6; i++) cue(tl, () => { snd.letter(i); buzz(14); }, t + 1.05 + i * .1);
+    cue(tl, () => { snd.crown(); confetti(); }, t + 1.7); tl.to({}, { duration: .3 }, t + 2.45);
     await play(tl); live = false; lead.classList.add("hide"); g.set("#shFlash", { opacity: 0 }); if (!run.off) g.set(".scosmos, .smyth span", { opacity: 1, scale: 1, y: 0 });
   }
-  const tone2 = A((c, i) => { tone(c, { f: 110, f2: 55, dur: .25, gain: .15 }); tone(c, { f: 523.25 * Math.pow(1.122, i), dur: .4, gain: .05, type: "triangle" }); });
 
   function result(run, r, fx) {
     const c = r.card, el = $("packShow"), cd = $("shCard"), g = window.gsap;
@@ -408,14 +399,15 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (!el.style.getPropertyValue("--cw")) el.style.setProperty("--cw", `${Math.min(el.clientHeight * .3, 230)}px`);
     cd.classList.remove("hide"); cd.innerHTML = `<div class="stilt"><button type="button" class="fcard big t-${c.tier}" data-film="${c.id}" aria-label="About ${esc(c.title)}">${face(c, true)}</button></div>`;
     if (g) { g.set(cd, { y: 0, scale: 1 }); g.set("#packShow .srays, #packShow .sbg", { opacity: 1 }); }
-    sfx.packCard(c.tier); if (run.skip && (c.tier === "legend" || c.tier === "mythic")) confetti();
+    if (run.heard && !run.skip) snd.settle(r.dup); else snd.reveal(c.tier);
+    if (run.skip && (c.tier === "legend" || c.tier === "mythic")) confetti();
     const res = $("shRes"); shown = Date.now(); res.classList.remove("hide");
     res.innerHTML = `<div aria-live="polite"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note">${r.dup ? `You now have ${r.copies} of these. Keep them, or sell one.` : "New card. It's in your collection."}</p></div>
       <div class="pacts">${packBtns(true)}<div class="mrow"><button class="btn" data-sell>Sell or swap</button><button class="btn" data-home>Collection</button></div></div><p class="pcoins low">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>`;
     res.onclick = e => {
       if (Date.now() - shown < 450) return; // a late tap to skip mustn't press what's just appeared
       const o = e.target.closest("[data-open]"); if (o) { o.disabled = true; openPack(o.dataset.open === "free"); return; }
-      if (e.target.closest("[data-sell]")) { sfx.flap(); endShow(); tab = "cards"; ownCard({ ...c, copies: r.copies }); } else if (e.target.closest("[data-home]")) { sfx.flap(); endShow(); tab = "cards"; tier = null; query = ""; render(); $("packBox").scrollTop = 0; }
+      if (e.target.closest("[data-sell]")) { snd.lift(); endShow(); tab = "cards"; ownCard({ ...c, copies: r.copies }); } else if (e.target.closest("[data-home]")) { snd.put(); endShow(); tab = "cards"; tier = null; query = ""; render(); $("packBox").scrollTop = 0; }
     };
     cd.onclick = () => { if (Date.now() - shown > 450) openFilm(c.id, cd.querySelector("img")); };
     // the card leans very slightly with the pointer
@@ -428,7 +420,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (!navigator.onLine) { toast("Film packs need the internet."); return; }
     tab = "packs"; tier = null; query = ""; mk.view = "browse"; mk.film = null;
     if (getMe()) { await loadPacks(); if (!packs) { toast("Couldn't load your packs. Try again in a moment."); return; } if (packs.news) mk.view = "mine"; }
-    closeAll(); $("packOv").classList.remove("hide"); render(); $("packBox").scrollTop = 0;
+    closeAll(); $("packOv").classList.remove("hide"); render(); $("packBox").scrollTop = 0; snd.warm();
   }
   $("packsBtn").onclick = () => { sfx.join(); openPacks(); };
   $("packOv").addEventListener("pointermove", e => { const cv = $("packCv"); if (!idle || !cv) return; const b = cv.getBoundingClientRect(); idle.s.tx = Math.max(-1, Math.min(1, (e.clientX - b.left - b.width / 2) / 220)); idle.s.ty = Math.max(-1, Math.min(1, (e.clientY - b.top - b.height / 2) / 260)); });
@@ -437,15 +429,15 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (on("close")) { sfx.close(); closeAll(); }
     else if (m = on("open")) { m.disabled = true; openPack(m.dataset.open === "free"); }
     else if (t.closest(".pstage") && $("packCv")) { const b = box.querySelector("[data-open]"); if (b) b.click(); }
-    else if (m = on("tab")) { sfx.flap(); tab = m.dataset.tab; if (tab === "market") mk.view = packs.news ? "mine" : "browse"; render(); box.scrollTop = 0; }
-    else if (m = on("mview")) { sfx.flap(); tab = "market"; mk.view = m.dataset.mview; render(); }
-    else if (m = on("tier")) { sfx.flap(); tier = m.dataset.tier || null; m.parentNode.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === m)); loadCards(0); }
-    else if (m = on("card")) { sfx.flap(); const c = cards.get(+m.dataset.card); if (c) ownCard(c); }
-    else if (m = on("listing")) { sfx.flap(); const l = listings.get(+m.dataset.listing); if (l) listing(l); }
-    else if (m = on("back")) { sfx.close(); tab = m.dataset.back; render(); }
-    else if (m = on("find")) { sfx.flap(); tab = "market"; mk.view = "browse"; mk.film = +m.dataset.find; mk.filmName = m.dataset.name; render(); box.scrollTop = 0; }
-    else if (m = on("all")) { sfx.flap(); m.parentNode.classList.add("open"); m.remove(); }
-    else if (on("mclear")) { sfx.flap(); mk.film = null; render(); }
+    else if (m = on("tab")) { snd.tab(); tab = m.dataset.tab; if (tab === "market") mk.view = packs.news ? "mine" : "browse"; render(); box.scrollTop = 0; }
+    else if (m = on("mview")) { snd.tab(); tab = "market"; mk.view = m.dataset.mview; render(); }
+    else if (m = on("tier")) { snd.tab(); tier = m.dataset.tier || null; m.parentNode.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === m)); loadCards(0); }
+    else if (m = on("card")) { snd.lift(); const c = cards.get(+m.dataset.card); if (c) ownCard(c); }
+    else if (m = on("listing")) { snd.lift(); const l = listings.get(+m.dataset.listing); if (l) listing(l); }
+    else if (m = on("back")) { snd.put(); tab = m.dataset.back; render(); }
+    else if (m = on("find")) { snd.tab(); tab = "market"; mk.view = "browse"; mk.film = +m.dataset.find; mk.filmName = m.dataset.name; render(); box.scrollTop = 0; }
+    else if (m = on("all")) { snd.tab(); m.parentNode.classList.add("open"); m.remove(); }
+    else if (on("mclear")) { snd.tab(); mk.film = null; render(); }
     else if (m = on("who")) { sfx.profile(); openProfile(m.dataset.who); }
     else if (m = on("film")) openFilm(+m.dataset.film, m.querySelector("img"));
   });
