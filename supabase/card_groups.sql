@@ -29,9 +29,11 @@ create or replace function public.fid_director_key(p text) returns text language
 $$;
 drop materialized view if exists public.film_groups;
 create materialized view public.film_groups as
-  with p as (
+  with cat as materialized (select public.fid_cat_ids('marvel') marvel, public.fid_cat_ids('dc') dc),
+  m as materialized (select unnest(marvel) id from cat), d as materialized (select unnest(dc) id from cat),
+  p as (
     select f.id, public.fid_card_tier(f.id, f.rating::numeric, f.votes, f.poster) tier, public.fid_director_key(f.director) director,
-      public.fid_franchise(f.collection, f.title, public.fid_in_cat(f.id, 'marvel'), public.fid_in_cat(f.id, 'dc')) fr
+      public.fid_franchise(f.collection, f.title, f.id in (select id from m), f.id in (select id from d)) fr
     from films f where f.votes >= 1000 and public.fid_card_tier(f.id, f.rating::numeric, f.votes, f.poster) is not null
   )
   select id, tier, director, case when count(*) over (partition by fr) > 1 then fr end franchise from p;
@@ -70,7 +72,11 @@ begin
   perform public.fid_clean_names();
   refresh materialized view public.film_keys;
   refresh materialized view public.film_alts;
-  refresh materialized view public.film_groups;
+  -- only when films have changed, so adding a name on the admin page stays quick
+  if (select max(updated_at)::text from films) is distinct from (select fm.v from fid_meta fm where fm.k = 'film_groups') then
+    refresh materialized view public.film_groups;
+    insert into fid_meta (k, v) select 'film_groups', max(updated_at)::text from films on conflict (k) do update set v = excluded.v;
+  end if;
   insert into fid_meta (k, v) values ('film_index', v) on conflict (k) do update set v = excluded.v;
   return v;
 end $$;
