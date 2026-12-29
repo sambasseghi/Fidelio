@@ -200,8 +200,8 @@ export async function makePack(canvas) {
     const cw = canvas.clientWidth, ch = canvas.clientHeight; if (!cw || !ch) return;
     const dpr = Math.min(2, devicePixelRatio || 1), w = Math.round(cw * dpr), h = Math.round(ch * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    const t = now / 1000; px += (s.tx - px) * .09; py += (s.ty - py) * .09;
-    const rx = s.rx + py * .32 + s.float * Math.sin(t * 1.1) * .035, ry = s.ry + px * .5 + s.float * Math.sin(t * .8) * .16, rz = s.rz + s.float * Math.sin(t * .63) * .012;
+    const t = now / 1000; px += (s.tx - px) * .05; py += (s.ty - py) * .05;
+    const rx = s.rx + py * .1 + s.float * Math.sin(t * 1.1) * .035, ry = s.ry + px * .16 + s.float * Math.sin(t * .8) * .16, rz = s.rz + s.float * Math.sin(t * .63) * .012;
     const view = H * ch / s.height, pos = [s.x, s.y + s.float * Math.sin(t * 1.4) * .018, s.z];
     gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(main.p); let u = main.u;

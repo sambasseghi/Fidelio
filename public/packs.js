@@ -406,7 +406,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     const c = r.card, el = $("packShow"), cd = $("shCard"), g = window.gsap;
     el.className = `pshow done t-${c.tier}${el.classList.contains("lit") ? " lit" : ""}`; el.onclick = null; $("shSkip").classList.add("hide"); $("shGl").classList.add("hide"); $("shRip").classList.add("hide");
     if (!el.style.getPropertyValue("--cw")) el.style.setProperty("--cw", `${Math.min(el.clientHeight * .3, 230)}px`);
-    cd.classList.remove("hide"); cd.innerHTML = `<div class="stilt"><button type="button" class="fcard big t-${c.tier}" data-film="${c.id}" aria-label="About ${esc(c.title)}">${face(c, true)}<i class="sglare"></i></button></div>`;
+    cd.classList.remove("hide"); cd.innerHTML = `<div class="stilt"><button type="button" class="fcard big t-${c.tier}" data-film="${c.id}" aria-label="About ${esc(c.title)}">${face(c, true)}</button></div>`;
     if (g) { g.set(cd, { y: 0, scale: 1 }); g.set("#packShow .srays, #packShow .sbg", { opacity: 1 }); }
     sfx.packCard(c.tier); if (run.skip && (c.tier === "legend" || c.tier === "mythic")) confetti();
     const res = $("shRes"); shown = Date.now(); res.classList.remove("hide");
@@ -418,8 +418,8 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
       if (e.target.closest("[data-sell]")) { sfx.flap(); endShow(); tab = "cards"; ownCard({ ...c, copies: r.copies }); } else if (e.target.closest("[data-home]")) { sfx.flap(); endShow(); tab = "cards"; tier = null; query = ""; render(); $("packBox").scrollTop = 0; }
     };
     cd.onclick = () => { if (Date.now() - shown > 450) openFilm(c.id, cd.querySelector("img")); };
-    // the card leans with the pointer and catches the light
-    const tilt = cd.firstChild; el.onpointermove = e => { if (calm()) return; const b = tilt.getBoundingClientRect(), px = Math.max(-1, Math.min(1, (e.clientX - b.left - b.width / 2) / (b.width * .9))), py = Math.max(-1, Math.min(1, (e.clientY - b.top - b.height / 2) / (b.height * .9))); tilt.style.transform = `rotateY(${px * 14}deg) rotateX(${-py * 11}deg)`; tilt.style.setProperty("--gx", `${50 + px * 50}%`); tilt.style.setProperty("--gy", `${50 + py * 50}%`); };
+    // the card leans very slightly with the pointer
+    const tilt = cd.firstChild; el.onpointermove = e => { if (calm()) return; const b = tilt.getBoundingClientRect(), px = Math.max(-1, Math.min(1, (e.clientX - b.left - b.width / 2) / (b.width * .9))), py = Math.max(-1, Math.min(1, (e.clientY - b.top - b.height / 2) / (b.height * .9))); tilt.style.transform = `rotateY(${px * 5}deg) rotateX(${-py * 4}deg)`; };
     run.kill.push(() => { el.onpointermove = null; });
   }
 
