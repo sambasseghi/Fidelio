@@ -637,7 +637,7 @@ html.calm .flip-in { transition: none !important; }
 #home .dailybtn { width: max-content; max-width: 100%; margin-top: 10px; border-radius: 18px; }
 #home .dailybtn.hide { display: none; }
 .dailybtn svg { flex: none; }
-.dailybtn #dailyTxt { text-align: left; line-height: 1.2; }
+.dailybtn > span { text-align: left; line-height: 1.2; }
 .dailybtn small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--mute); }
 .dailybtn small::first-letter { text-transform: uppercase; }
 .dayk { margin: 0; font-size: 14px; color: var(--mute); }
@@ -653,3 +653,67 @@ html.calm .flip-in { transition: none !important; }
 .dayy { margin: 10px 0 0; }
 .gcat { margin: 0 0 10px; text-align: center; font-family: "Bebas Neue", sans-serif; font-size: 22px; letter-spacing: .05em; color: var(--bulb); }
 .gcat.hide { display: none; }
+
+/* Film packs */
+.homepair { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+#home .homepair .dailybtn { margin: 0; padding: 8px 14px; }
+#packsBtn.ready { border-color: var(--brass); }
+#packsBtn.ready svg, #packsBtn.ready small { color: var(--bulb); }
+.coin { flex: none; vertical-align: -4px; }
+.t-legend { --t: #ff9d6b; --t2: #ffe9a8; --t3: #8d2b6b; } .t-gold { --t: #f0c04c; --t2: #fff0b5; --t3: #8f6216; }
+.t-silver { --t: #cfd4dc; --t2: #ffffff; --t3: #6c7480; } .t-bronze { --t: #d08c56; --t2: #ffd2a6; --t3: #6e3f1c; }
+.pcoins { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; } .pcoins.low { justify-content: center; margin-top: 12px; }
+.pstage { position: relative; display: grid; place-items: center; min-height: 250px; overflow: hidden; margin: 6px 0; }
+.pstage.live, .pstage.done { min-height: 380px; } .pstage.done { margin: -10px -22px 0; }
+.pintro { text-align: center; line-height: 1.5; margin: 0 0 14px; }
+.pacts { display: grid; gap: 8px; } .pacts .btn { min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.pshort { text-align: center; margin: 0; } .pearn { text-align: center; margin: 12px 0; }
+.pack { position: relative; width: 150px; height: 220px; filter: drop-shadow(0 16px 22px rgba(0, 0, 0, .6)); }
+.live .pack { width: 190px; height: 280px; }
+.ptop, .pbody { position: absolute; left: 0; right: 0; background: linear-gradient(105deg, #5c0a14 0, #b31c29 24%, #e0555a 34%, #a51824 44%, #6d0c18 72%, #b4202c 88%, #6d0c18); }
+.ptop { top: 0; height: 13%; clip-path: polygon(0 28%, 5% 0, 10% 28%, 15% 0, 20% 28%, 25% 0, 30% 28%, 35% 0, 40% 28%, 45% 0, 50% 28%, 55% 0, 60% 28%, 65% 0, 70% 28%, 75% 0, 80% 28%, 85% 0, 90% 28%, 95% 0, 100% 28%, 100% 100%, 0 100%); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .35); }
+.pbody { top: 12.6%; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; clip-path: polygon(0 0, 100% 0, 100% 97%, 95% 100%, 90% 97%, 85% 100%, 80% 97%, 75% 100%, 70% 97%, 65% 100%, 60% 97%, 55% 100%, 50% 97%, 45% 100%, 40% 97%, 35% 100%, 30% 97%, 25% 100%, 20% 97%, 15% 100%, 10% 97%, 5% 100%, 0 97%); }
+.pbody b { font: 400 30px/1 Italiana, serif; letter-spacing: .06em; text-transform: uppercase; color: #ffe9b8; text-shadow: 0 2px 4px rgba(0, 0, 0, .5); } .live .pbody b { font-size: 38px; }
+.pbody span { font-size: 13px; color: #ffd9a0; }
+.pstrip { width: 100%; height: 22px; margin: 12px 0; background: radial-gradient(circle at 8px 4px, #ffe1a0 0 2.5px, transparent 3px) 0 0 / 16px 22px, radial-gradient(circle at 8px 18px, #ffe1a0 0 2.5px, transparent 3px) 0 0 / 16px 22px, #1d0a0b; }
+.pack.shake { animation: pshake .9s ease-in infinite; }
+@keyframes pshake { 0%, 100% { transform: rotate(0) scale(1); } 15% { transform: rotate(-3deg); } 30% { transform: rotate(4deg) scale(1.02); } 45% { transform: rotate(-5deg) scale(1.03); } 60% { transform: rotate(5deg) scale(1.05); } 75% { transform: rotate(-6deg) scale(1.06); } 90% { transform: rotate(5deg) scale(1.08); } }
+.pack.tear .ptop { animation: ptop .55s ease-out forwards; }
+.pack.tear .pbody { animation: pbody .75s .15s ease-in forwards; }
+@keyframes ptop { to { transform: translate(70px, -150px) rotate(48deg); opacity: 0; } }
+@keyframes pbody { 40% { transform: translateY(6px) scale(1.03); } to { transform: translateY(200px) scale(.85); opacity: 0; } }
+.pstage.live::before { content: ""; position: absolute; width: 60px; height: 60px; border-radius: 50%; background: radial-gradient(circle, #fff, var(--t, #fff) 35%, transparent 70%); opacity: 0; }
+.pstage.live[class*="t-"]::before { animation: pflash .75s .1s ease-out both; }
+@keyframes pflash { 30% { opacity: 1; } 75% { transform: scale(13); opacity: 1; } to { transform: scale(15); opacity: 0; } }
+.phint { text-align: center; margin: 0; }
+.popen { cursor: pointer; margin: -22px; padding: 22px; overflow: hidden; } .popen .pstage { overflow: visible; } .popen .phint { position: relative; }
+.pclue { position: relative; margin: 0; padding: 0 12px; text-align: center; font: 400 52px/1.05 "Bebas Neue", sans-serif; letter-spacing: .04em; color: var(--t2); text-shadow: 0 0 26px var(--t); animation: pclue 1s ease-out both; }
+@keyframes pclue { from { transform: scale(1.7); opacity: 0; filter: blur(8px); } 28% { transform: scale(1); opacity: 1; filter: none; } 85% { opacity: 1; } to { opacity: .2; } }
+.prays { position: absolute; inset: -30%; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--t) 24%, transparent) 0 9deg, transparent 9deg 24deg); -webkit-mask: radial-gradient(circle, #000 12%, transparent 58%); mask: radial-gradient(circle, #000 12%, transparent 58%); animation: prays 26s linear infinite; }
+.t-bronze .prays, .t-silver .prays { opacity: .45; }
+@keyframes prays { to { transform: rotate(360deg); } }
+.fcard { position: relative; display: block; width: 100%; aspect-ratio: 5 / 8; padding: 4px; border: 0; border-radius: 12px; cursor: pointer; background: linear-gradient(150deg, var(--t2), var(--t) 30%, var(--t3) 62%, var(--t) 84%, var(--t2)); box-shadow: 0 5px 12px rgba(0, 0, 0, .45); color: #fff; transition: transform .15s; }
+.fcard:hover { transform: translateY(-3px); }
+.fcin { position: absolute; inset: 4px; display: block; overflow: hidden; border-radius: 9px; background: #1a100a; }
+.fcin img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fcr { position: absolute; top: 0; left: 0; min-width: 28px; padding: 5px 6px 4px; border-radius: 0 0 9px 0; background: linear-gradient(160deg, var(--t2), var(--t)); color: #22140a; font: 400 20px/1 "Bebas Neue", sans-serif; text-align: center; }
+.fcx { position: absolute; top: 5px; right: 5px; padding: 3px 6px; border-radius: 7px; background: rgba(10, 6, 4, .85); font: 700 12px/1 Inter, sans-serif; }
+.fct { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 7px 7px; background: linear-gradient(transparent, rgba(10, 6, 4, .94) 45%); text-align: left; }
+.fct b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: 600 12px/1.2 Inter, sans-serif; } .fct b, .fct small { margin: 0; padding: 0; opacity: 1; text-shadow: 0 1px 2px #000; } .fct small { display: block; margin-top: 2px; font: 500 12px/1.2 Inter, sans-serif; color: #dcc9a6; }
+.fcard.big { width: 218px; padding: 6px; border-radius: 18px; box-shadow: 0 0 60px color-mix(in srgb, var(--t) 60%, transparent), 0 18px 40px rgba(0, 0, 0, .6); animation: pcard .8s cubic-bezier(.2, 1.3, .4, 1) both; }
+.fcard.big .fcin { inset: 6px; border-radius: 13px; } .fcard.big .fcr { font-size: 38px; padding: 9px 11px 6px; border-radius: 0 0 14px 0; }
+.fcard.big .fct { padding: 40px 12px 11px; } .fcard.big .fct b { font-size: 17px; } .fcard.big .fct small { font-size: 14px; }
+.t-gold.big .fcin::after, .t-legend.big .fcin::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 38%, rgba(255, 255, 255, .5) 50%, transparent 62%); transform: translateX(-130%); animation: pshine 3.2s .8s ease-in-out infinite; }
+@keyframes pcard { from { transform: perspective(900px) rotateY(180deg) scale(.4); opacity: 0; } 50% { opacity: 1; } to { transform: perspective(900px) rotateY(0) scale(1); } }
+@keyframes pshine { 45%, 100% { transform: translateX(130%); } }
+.pres { text-align: center; margin: 4px 0 14px; } .pres h2 { margin: 0 0 4px; text-wrap: balance; } .pres .note { margin: 0; }
+.ptier { margin: 0; font: 400 24px/1.1 "Bebas Neue", sans-serif; letter-spacing: .08em; color: var(--t); }
+.podds { border: 1px solid #5a3d22; border-radius: 12px; padding: 0 14px; background: #140c08; } .podds summary { padding: 13px 0; cursor: pointer; font-weight: 600; } .podds p { margin: 0 0 8px; line-height: 1.5; font-size: 14px; }
+.podds ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; } .podds li { display: flex; align-items: center; gap: 8px; } .podds li i { width: 12px; height: 16px; border-radius: 3px; background: linear-gradient(150deg, var(--t2), var(--t)); } .podds li span { margin-left: auto; color: var(--mute); }
+#packBox .dayh small { font-weight: 500; color: var(--mute); }
+.ptabs { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 12px; padding-bottom: 4px; } .ptabs button { flex: none; min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid #5a3d22; background: #1a100a; color: var(--t, var(--cream)); font: 600 14px/1 Inter, sans-serif; cursor: pointer; } .ptabs small { font-weight: 500; color: var(--mute); }
+.ptabs button[aria-pressed="true"] { border-color: var(--t, var(--brass)); background: #342012; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; } .pgrid .note { grid-column: 1 / -1; }
+.ecoins { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; font-size: 15px; text-transform: none; letter-spacing: normal; } .ecoins.hide { display: none; }
+.ecoins .link { min-height: 32px; }
+@media (prefers-reduced-motion: reduce) { .prays, .fcard.big, .fcin::after { animation: none !important; } }
