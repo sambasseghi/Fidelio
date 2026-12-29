@@ -336,15 +336,20 @@ const sfx = {
     noise(ctx, { dur: .12, gain: .05, freq: 900, q: 1 });
     tone(ctx, { f: 392 * Math.pow(1.122, i * 2), at: .03, dur: .5, gain: .04, type: "triangle", attack: .02 });
   },
-  // The card lands: a short chime for bronze up to a full shimmering chord for a legend
+  // The card lands: a short chime for bronze up to a full shimmering chord for a legend.
+  // Mythic adds a deep boom and a long rising shimmer
   packCard(tier) {
     const ctx = audio(); if (!ctx) return;
-    const n = { bronze: 2, silver: 3, gold: 5, legend: 7 }[tier] || 2;
+    const n = { bronze: 2, silver: 3, gold: 5, legend: 7, mythic: 7 }[tier] || 2;
     [392, 523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].slice(0, n).forEach((f, i) => {
-      tone(ctx, { f, at: i * .07, dur: tier === "legend" ? 1.6 : tier === "gold" ? 1 : .45, gain: .075, type: "triangle", attack: .01 });
+      tone(ctx, { f, at: i * .07, dur: tier === "mythic" ? 2.6 : tier === "legend" ? 1.6 : tier === "gold" ? 1 : .45, gain: .075, type: "triangle", attack: .01 });
       if (n > 3) tone(ctx, { f: f * 2, at: i * .07 + .02, dur: .5, gain: .02 });
     });
     tone(ctx, { f: 130.8, f2: 98, dur: .6, gain: n > 3 ? .16 : .08 });
+    if (tier === "mythic") {
+      tone(ctx, { f: 65.4, f2: 41, dur: 1.8, gain: .24 }); noise(ctx, { dur: 1.2, gain: .1, freq: 500, sweep: 6000, q: .6 });
+      for (let i = 0; i < 20; i++) tone(ctx, { f: 1568 * Math.pow(1.0595, i), at: .5 + i * .08, dur: .5, gain: .02 });
+    }
     if (tier === "legend") for (let i = 0; i < 9; i++) tone(ctx, { f: 2093 + Math.random() * 2000, at: .55 + i * .1, dur: .3, gain: .018 });
   },
   coins() {
@@ -770,7 +775,7 @@ $("dayOv").addEventListener("click", e => {
    Open a pack to unlock a film card. One free a day, more for coins earned in solo rounds.
    The server picks the film and keeps the coins. This only puts on the show. */
 let packs = null, packSeq = 0, packTier = null, packRun = 0, packShown = 0;
-const TIERS = [["legend", "Legend"], ["gold", "Gold"], ["silver", "Silver"], ["bronze", "Bronze"]], TIER_NAME = Object.fromEntries(TIERS);
+const TIERS = [["mythic", "Mythic"], ["legend", "Legend"], ["gold", "Gold"], ["silver", "Silver"], ["bronze", "Bronze"]], TIER_NAME = Object.fromEntries(TIERS);
 const coinIco = `<svg class="coin" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#e9b949" stroke="#8a5d17" stroke-width="1.5"/><circle cx="12" cy="12" r="7" fill="none" stroke="#a87423" stroke-width="1.2"/><path d="M10 8.5v7l5.5-3.5z" fill="#7a4e12"/></svg>`;
 const nCoins = n => `${Number(n).toLocaleString()} coin${n === 1 ? "" : "s"}`;
 const packArt = () => `<div class="pack" aria-hidden="true"><div class="ptop"></div><div class="pbody"><i class="pstrip"></i><b>Fidelio</b><span>Film pack</span><i class="pstrip"></i></div></div>`;
@@ -806,7 +811,7 @@ function renderPacks() {
   box.innerHTML = `${packX}<h2>Film packs</h2><p class="pcoins">${coinIco}<b>${Number(packs.coins).toLocaleString()}</b> coin${packs.coins === 1 ? "" : "s"}</p>
     <div class="pstage">${packArt()}</div><div class="pacts">${packBtns(false)}</div>
     <p class="note pearn">You earn 1 coin for every film you name in a normal round or the daily challenge. Games with friends don't earn coins.</p>
-    <details class="podds"><summary>What's in a pack?</summary><p>One film. The better and better known it is, the rarer the card. A film you already have turns into coins.</p>
+    <details class="podds"><summary>What's in a pack?</summary><p>One film. The better and better known it is, the rarer the card. The four Mythics are hand picked. A film you already have turns into coins.</p>
       <ul>${TIERS.map(([k, n]) => `<li class="t-${k}"><i></i>${n}<span>${packs.odds[k]}% chance</span></li>`).join("")}</ul></details>
     <h3 class="dayh">Your collection <small>${have.toLocaleString()} of ${sum(tot).toLocaleString()}</small></h3>
     ${have ? `<div class="ptabs" role="group" aria-label="Show cards">${[[null, "All"], ...TIERS].map(([k, n]) => `<button type="button" data-tier="${k || ""}" aria-pressed="${packTier === k}" class="${k ? `t-${k}` : ""}">${n} <small>${k ? `${own[k] || 0}/${(tot[k] || 0).toLocaleString()}` : have}</small></button>`).join("")}</div>
@@ -828,8 +833,8 @@ async function openPacks() {
   if (me) { await loadPacks(); if (!packs) { toast("Couldn't load your packs. Try again in a moment."); return; } }
   renderPacks(); closeAll(); $("packOv").classList.remove("hide"); $("packBox").scrollTop = 0;
 }
-// The opening: shake, tear, a flash in the card's colour, then the card. Gold and legend cards
-// get a walkout first, with clues before the film is shown. Tap to skip ahead.
+// The opening: shake, tear, a flash in the card's colour, then the card. Gold, legend and mythic
+// cards get a walkout first, with clues before the film is shown. Tap to skip ahead.
 async function openPack(free) {
   const box = $("packBox"), run = ++packRun, calm = S.calm || matchMedia("(prefers-reduced-motion: reduce)").matches;
   let skip = false, wake = null;
@@ -852,8 +857,8 @@ async function openPack(free) {
   const stage = box.querySelector(".pstage"); stage.classList.add("t-" + c.tier);
   if (!calm && !skip) { box.querySelector(".pack").classList.remove("shake"); box.querySelector(".pack").classList.add("tear"); sfx.packTear(); }
   await nap(750); if (gone()) return;
-  if (c.tier === "gold" || c.tier === "legend") {
-    const clues = [c.year, c.genre, c.director].filter(Boolean);
+  if (["gold", "legend", "mythic"].includes(c.tier)) {
+    const clues = [c.tier === "mythic" && "Mythic", c.year, c.genre, c.director].filter(Boolean);
     for (let i = 0; i < clues.length && !skip && !calm; i++) { stage.innerHTML = `<i class="prays"></i><p class="pclue">${esc(String(clues[i]))}</p>`; sfx.packClue(i); await nap(1050); if (gone()) return; }
   }
   if (c.poster && !img.complete) await Promise.race([new Promise(res => { img.onload = img.onerror = res; }), new Promise(res => setTimeout(res, 1500))]);
@@ -862,7 +867,7 @@ async function openPack(free) {
     <div class="pres" aria-live="polite"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note">${r.dup ? `You already had this one, so you get ${nCoins(r.back)} back.` : "New card. It's in your collection."}</p></div>
     <div class="pacts">${packBtns(true)}<button class="btn" data-packhome>See collection</button></div><p class="pcoins low">${coinIco}<b>${Number(packs.coins).toLocaleString()}</b> coin${packs.coins === 1 ? "" : "s"}</p>`;
   packShown = Date.now();
-  sfx.packCard(c.tier); if (c.tier === "legend") confetti();
+  sfx.packCard(c.tier); if (c.tier === "legend" || c.tier === "mythic") confetti();
   if (r.dup) setTimeout(() => { if (!gone()) sfx.coins(); }, 700);
 }
 $("packsBtn").onclick = () => { sfx.join(); openPacks(); };

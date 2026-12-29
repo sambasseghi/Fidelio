@@ -8,4 +8,9 @@ insert into film_names (film_id, name, prio, source) values
 on conflict do nothing;
 -- Birds of Prey should mean the Harley Quinn film, not the little known 1968 one
 update film_names set prio = 0, source = 'admin' where film_id = 495764 and key = 'birdsofprey';
+-- Films with a person or brand in front of a title another film also has. The short title now counts as
+-- their own title, so the better known film comes first and the other comes on the second go.
+update film_names set prio = 1, source = 'admin' where (film_id, name) in (
+  (531219, 'The Witches'), (6114, 'Dracula'), (555604, 'Pinocchio'), (882569, 'The Covenant'),
+  (1304313, 'The Mummy'), (4543, 'The Meaning of Life'), (11153, 'Vacation'));
 select public.refresh_film_index();
