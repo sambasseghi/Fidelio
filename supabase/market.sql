@@ -57,7 +57,7 @@ language sql security definer set search_path = public as $$
 $$;
 create or replace function public.fid_spend(p_user uuid, p_amount int, p_reason text) returns void
 language plpgsql security definer set search_path = public as $$
-declare have int;
+declare have bigint;
 begin
   if p_amount = 0 then return; end if;
   select coins into have from wallets where user_id = p_user for update;

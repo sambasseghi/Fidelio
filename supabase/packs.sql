@@ -20,7 +20,7 @@ create index if not exists films_card_tier2 on public.films (public.fid_card_tie
 
 create table if not exists public.wallets (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  coins int not null default 0 check (coins >= 0),
+  coins bigint not null default 0 check (coins >= 0),
   free_day date
 );
 create table if not exists public.film_cards (
