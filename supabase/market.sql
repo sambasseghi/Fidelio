@@ -1,11 +1,11 @@
--- The player market. Players sell spare or prized cards for any price, or swap them.
+-- The player market. Players sell spare or prized cards for any price, or trade them.
 -- A card on sale, and any cards and coins in an offer, are taken out of the player's hands until it ends,
 -- so nothing can be sold twice. The game itself never buys or sells.
 create table if not exists public.market_listings (
   id bigint generated always as identity primary key,
   seller uuid not null references auth.users(id) on delete cascade,
   film_id bigint not null references public.films(id) on delete cascade,
-  price int check (price between 1 and 5000000), -- null: swaps only
+  price int check (price between 1 and 5000000), -- null: trades only
   status text not null default 'open' check (status in ('open', 'sold', 'swapped', 'cancelled')),
   buyer uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
@@ -23,6 +23,7 @@ create table if not exists public.market_offers (
   status text not null default 'open' check (status in ('open', 'accepted', 'declined', 'withdrawn', 'returned')),
   created_at timestamptz not null default now()
 );
+alter table public.market_offers add column if not exists wants bigint[] not null default '{}'; -- more of the seller's cards, asked for on top of the one listed
 create unique index if not exists market_one_offer on public.market_offers (listing_id, player) where status = 'open';
 create index if not exists market_offers_player on public.market_offers (player, status);
 create table if not exists public.market_news (
@@ -147,7 +148,7 @@ begin
   select * into l from market_listings where id = p_id for update;
   if l.id is null or l.status <> 'open' then raise exception 'Too late. That card has gone.'; end if;
   if l.seller = u then raise exception 'That''s your own card.'; end if;
-  if l.price is null then raise exception 'That card is for swaps only.'; end if;
+  if l.price is null then raise exception 'That card is for trades only.'; end if;
   if l.price is distinct from p_price then raise exception 'The price has changed. Have another look.'; end if;
   insert into wallets (user_id) select x from unnest(array[u, l.seller]) x order by x on conflict do nothing;
   perform 1 from wallets where user_id in (u, l.seller) order by user_id for update;
@@ -163,21 +164,50 @@ begin
     'copies', (select copies from film_cards where user_id = u and film_id = l.film_id));
 end $$;
 
-create or replace function public.market_offer(p_id bigint, p_cards bigint[], p_coins int default 0) returns void
+-- How many copies of a card a seller could hand over: the ones in their collection, and any others they have on sale
+create or replace function public.fid_can_give(p_seller uuid, p_film bigint, p_not bigint) returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce((select copies from film_cards where user_id = p_seller and film_id = p_film), 0)
+    + (select count(*) from market_listings where seller = p_seller and film_id = p_film and status = 'open' and id <> p_not)::int
+$$;
+revoke execute on function public.fid_can_give(uuid, bigint, bigint) from public, anon, authenticated;
+
+-- The seller's other cards, to pick from in a trade
+create or replace function public.trade_cards(p_id bigint, p_q text default null) returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_object('id', id, 'title', title, 'year', year, 'poster', poster, 'rating', rating, 'tier', t, 'copies', n) order by k desc, rating desc, id), '[]'::json)
+  from (select f.id, f.title, f.year, f.poster, f.rating, h.n, x.t, array_position(array['bronze', 'silver', 'gold', 'legend', 'mythic'], x.t) k
+        from market_listings l
+          cross join lateral (select film_id, sum(c)::int n from (
+              select film_id, copies c from film_cards where user_id = l.seller
+              union all select film_id, 1 from market_listings where seller = l.seller and status = 'open' and id <> l.id) a group by film_id) h
+          join films f on f.id = h.film_id
+          cross join lateral (select coalesce(public.fid_card_tier(f.id, f.rating::numeric, f.votes, f.poster), 'bronze') t) x
+        where l.id = p_id and l.status = 'open' and auth.uid() is not null and l.seller <> auth.uid() and (coalesce(p_q, '') = '' or strpos(lower(f.title), lower(p_q)) > 0)
+        order by k desc, f.rating desc, f.id limit 120) s
+$$;
+
+-- A trade: up to 10 cards and some coins, for the listed card and up to 9 more of the seller's
+drop function if exists public.market_offer(bigint, bigint[], int);
+create or replace function public.market_offer(p_id bigint, p_cards bigint[], p_coins int default 0, p_wants bigint[] default '{}') returns void
 language plpgsql security definer set search_path = public as $$
-declare u uuid := public.fid_uid(); l market_listings; c bigint; mine bigint[] := coalesce(p_cards, '{}');
+declare u uuid := public.fid_uid(); l market_listings; c bigint; w record; mine bigint[] := coalesce(p_cards, '{}'); wants bigint[] := coalesce(p_wants, '{}');
 begin
-  if coalesce(cardinality(mine), 0) > 5 then raise exception 'You can offer up to 5 cards.'; end if;
-  if coalesce(p_coins, 0) < 0 or p_coins > 5000000 then raise exception 'That isn''t a number of coins you can offer.'; end if;
-  if cardinality(mine) = 0 and coalesce(p_coins, 0) = 0 then raise exception 'Add a card or some coins to your offer.'; end if;
+  if cardinality(mine) > 10 then raise exception 'You can offer up to 10 cards.'; end if;
+  if cardinality(wants) > 9 then raise exception 'You can ask for up to 10 cards.'; end if;
+  if coalesce(p_coins, 0) < 0 or p_coins > 5000000 then raise exception 'You can add up to 5,000,000 coins.'; end if;
+  if cardinality(mine) = 0 and coalesce(p_coins, 0) = 0 then raise exception 'Add a card or some coins to your side.'; end if;
   select * into l from market_listings where id = p_id for update;
   if l.id is null or l.status <> 'open' then raise exception 'Too late. That card has gone.'; end if;
   if l.seller = u then raise exception 'That''s your own card.'; end if;
-  if exists (select 1 from market_offers where listing_id = p_id and player = u and status = 'open') then raise exception 'You already have an offer in for this card.'; end if;
-  if (select count(*) from market_offers where player = u and status = 'open') >= 20 then raise exception 'You can have 20 offers in at once.'; end if;
+  if exists (select 1 from market_offers where listing_id = p_id and player = u and status = 'open') then raise exception 'You already have a trade in for this card.'; end if;
+  if (select count(*) from market_offers where player = u and status = 'open') >= 20 then raise exception 'You can have 20 trades in at once.'; end if;
+  for w in select x, count(*) n from unnest(wants) x group by x loop
+    if public.fid_can_give(l.seller, w.x, p_id) < w.n then raise exception 'They don''t have % any more.', coalesce((select title from films where id = w.x), 'one of those cards'); end if;
+  end loop;
   foreach c in array mine loop perform public.fid_take_card(u, c); end loop;
   perform public.fid_spend(u, coalesce(p_coins, 0), 'offer');
-  insert into market_offers (listing_id, player, cards, coins) values (p_id, u, mine, coalesce(p_coins, 0));
+  insert into market_offers (listing_id, player, cards, coins, wants) values (p_id, u, mine, coalesce(p_coins, 0), wants);
   perform public.fid_news(l.seller, 'offer', l.film_id, u);
 end $$;
 
@@ -191,20 +221,35 @@ begin
   perform public.fid_offer_back(p_offer, 'withdrawn');
 end $$;
 
-create or replace function public.market_answer(p_offer bigint, p_yes boolean) returns void
+drop function if exists public.market_answer(bigint, boolean);
+create or replace function public.market_answer(p_offer bigint, p_yes boolean, p_wants int default 0) returns void
 language plpgsql security definer set search_path = public as $$
-declare u uuid := public.fid_uid(); l market_listings; o market_offers; c bigint;
+declare u uuid := public.fid_uid(); l market_listings; o market_offers; m market_listings; c bigint;
 begin
+  perform pg_advisory_xact_lock(hashtext('market' || u::text));
   select ml.* into l from market_listings ml where ml.id = (select listing_id from market_offers where id = p_offer) and ml.seller = u for update;
   if l.id is null or l.status <> 'open' then raise exception 'That card isn''t on the market any more.'; end if;
   select * into o from market_offers where id = p_offer and status = 'open' for update;
-  if o.id is null then raise exception 'That offer was taken back.'; end if;
+  if o.id is null then raise exception 'That trade was taken back.'; end if;
   if not p_yes then
     perform public.fid_offer_back(o.id, 'declined');
     perform public.fid_news(o.player, 'declined', l.film_id, u);
     return;
   end if;
+  -- a page left open since before trades could ask for more cards wouldn't have shown them
+  if cardinality(o.wants) <> coalesce(p_wants, 0) then raise exception 'Refresh the page to see everything in this trade.'; end if;
   update market_offers set status = 'accepted' where id = o.id;
+  -- the other cards asked for come from the collection, or off the market if that's where they are. If any have gone, none of this happens.
+  foreach c in array o.wants loop
+    if exists (select 1 from film_cards where user_id = u and film_id = c) then perform public.fid_take_card(u, c);
+    else
+      select * into m from market_listings where seller = u and film_id = c and status = 'open' and id <> l.id order by id limit 1 for update;
+      if m.id is null then raise exception 'You don''t have % any more, so this trade can''t go ahead.', (select title from films where id = c); end if;
+      update market_listings set status = 'swapped', buyer = o.player, closed_at = now() where id = m.id;
+      perform public.fid_offers_back(m.id, m.film_id, u);
+    end if;
+    perform public.fid_give_card(o.player, c);
+  end loop;
   update market_listings set status = 'swapped', buyer = o.player, closed_at = now() where id = l.id;
   foreach c in array o.cards loop perform public.fid_give_card(u, c); end loop;
   perform public.fid_add_coins(u, o.coins, 'market');
@@ -238,11 +283,11 @@ begin
   select json_build_object(
     'selling', (select coalesce(json_agg(json_build_object('id', l.id, 'price', l.price, 'card', public.fid_card_json(l.film_id),
         'offers', (select coalesce(json_agg(json_build_object('id', o.id, 'who', p.username, 'coins', o.coins,
-            'cards', (select coalesce(json_agg(public.fid_card_json(c)), '[]'::json) from unnest(o.cards) c)) order by o.id), '[]'::json)
+            'cards', (select coalesce(json_agg(public.fid_card_json(c)), '[]'::json) from unnest(o.cards) c), 'wants', (select coalesce(json_agg(public.fid_card_json(c)), '[]'::json) from unnest(o.wants) c)) order by o.id), '[]'::json)
           from market_offers o join profiles p on p.id = o.player where o.listing_id = l.id and o.status = 'open')) order by l.created_at desc), '[]'::json)
       from market_listings l where l.seller = u and l.status = 'open'),
     'offers', (select coalesce(json_agg(json_build_object('id', o.id, 'coins', o.coins, 'seller', p.username, 'card', public.fid_card_json(l.film_id),
-        'cards', (select coalesce(json_agg(public.fid_card_json(c)), '[]'::json) from unnest(o.cards) c)) order by o.id desc), '[]'::json)
+        'cards', (select coalesce(json_agg(public.fid_card_json(c)), '[]'::json) from unnest(o.cards) c), 'wants', (select coalesce(json_agg(public.fid_card_json(c)), '[]'::json) from unnest(o.wants) c)) order by o.id desc), '[]'::json)
       from market_offers o join market_listings l on l.id = o.listing_id join profiles p on p.id = l.seller where o.player = u and o.status = 'open'),
     'news', (select coalesce(json_agg(json_build_object('kind', n.kind, 'title', n.title, 'who', n.username, 'coins', n.coins, 'at', n.at, 'fresh', not n.seen) order by n.id desc), '[]'::json)
       from (select mn.*, f.title, p.username from market_news mn join films f on f.id = mn.film_id left join profiles p on p.id = mn.who where mn.user_id = u order by mn.id desc limit 20) n)) into r;
@@ -251,8 +296,8 @@ begin
   return r;
 end $$;
 revoke execute on function public.market_price(bigint), public.market_list(bigint, int), public.market_cancel(bigint), public.market_buy(bigint, int),
-  public.market_offer(bigint, bigint[], int), public.market_withdraw(bigint), public.market_answer(bigint, boolean),
+  public.market_offer(bigint, bigint[], int, bigint[]), public.trade_cards(bigint, text), public.market_withdraw(bigint), public.market_answer(bigint, boolean, int),
   public.market_browse(text, text, text, bigint, int), public.market_mine() from public, anon;
 grant execute on function public.market_price(bigint), public.market_list(bigint, int), public.market_cancel(bigint), public.market_buy(bigint, int),
-  public.market_offer(bigint, bigint[], int), public.market_withdraw(bigint), public.market_answer(bigint, boolean),
+  public.market_offer(bigint, bigint[], int, bigint[]), public.trade_cards(bigint, text), public.market_withdraw(bigint), public.market_answer(bigint, boolean, int),
   public.market_browse(text, text, text, bigint, int), public.market_mine() to authenticated;

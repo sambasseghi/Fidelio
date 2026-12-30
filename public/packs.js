@@ -83,13 +83,13 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   function render() {
     const box = $("packBox"); stopIdle(); cards.clear();
     if (!getMe()) {
-      box.innerHTML = `${packX}<h2>Film packs</h2><div class="pstage"><canvas id="packCv" aria-hidden="true"></canvas></div><p class="pintro">Every pack has a film card inside. You get a free one every day, and you can earn coins for more by playing. Then sell and swap cards with other players.</p><button class="btn primary daygo" data-su>Create an account to open one</button>`;
+      box.innerHTML = `${packX}<h2>Film packs</h2><div class="pstage"><canvas id="packCv" aria-hidden="true"></canvas></div><p class="pintro">Every pack has a film card inside. You get a free one every day, and you can earn coins for more by playing. Then sell and trade cards with other players.</p><button class="btn primary daygo" data-su>Create an account to open one</button>`;
       startIdle(); return;
     }
     if (tab === "packs") {
       box.innerHTML = `${head()}<div class="pstage"><canvas id="packCv" aria-hidden="true"></canvas></div><div class="psay" aria-live="polite"><b id="packName">${KINDS[kind][0]}</b><span id="packSays">${KINDS[kind][1]}</span></div>${pickHtml()}<div class="pacts" id="packActs">${packBtns(false)}</div>
         <p class="note pearn">You earn 1 coin for every film you name in a normal round or the daily challenge. Games with friends don't earn coins.</p>
-        <details class="podds"><summary>What are my chances?</summary><p>Every pack has one film, from every film in the game. The higher it's rated and the better known it is, the rarer the card. Less known films are always Bronze. The four Mythics are hand picked and almost impossible to find. Keep your doubles, or sell and swap them on the market.</p>
+        <details class="podds"><summary>What are my chances?</summary><p>Every pack has one film, from every film in the game. The higher it's rated and the better known it is, the rarer the card. Less known films are always Bronze. The four Mythics are hand picked and almost impossible to find. Keep your doubles, or sell and trade them on the market.</p>
           <ul id="packOdds">${oddsHtml()}</ul></details>`;
       startIdle(); paintThumbs();
     } else if (tab === "cards") renderCards(); else if (mk.view === "mine") renderMine(); else renderMarket();
@@ -137,16 +137,16 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   }
   const back = (to, txt) => `<button type="button" class="link pback" data-back="${to}">‹ ${txt}</button>`;
   const bigCard = c => `<div class="pstage done t-${c.tier}"><i class="prays"></i><button type="button" class="fcard big t-${c.tier}" data-film="${c.id}" aria-label="About ${esc(c.title)}">${face({ ...c, copies: 0 }, true)}</button></div>`;
-  // One of your own cards: put it up for sale or for swaps
+  // One of your own cards: put it up for sale or for trades
   async function ownCard(c) {
     const box = $("packBox"); stopIdle(); box.scrollTop = 0;
     box.innerHTML = `${packX}${back("cards", "Collection")}${bigCard(c)}<div class="pres"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note" id="mkInfo">&nbsp;</p></div>
       <form class="msell" id="mkSell" novalidate><label for="mkPrice">Your price in coins</label><div class="mrow"><input id="mkPrice" type="number" inputmode="numeric" min="1" max="5000000" step="1" placeholder="100" autocomplete="off"><button class="btn primary">Sell it</button></div>
-      <p class="note">Any price you like. Players can also offer you swaps.</p><button type="button" class="btn" id="mkSwapOnly">Swaps only, no price</button></form>
+      <p class="note">Any price you like. Players can also offer you trades.</p><button type="button" class="btn" id="mkSwapOnly">Trades only, no price</button></form>
       <div class="pacts mact2"><button type="button" class="btn" data-find="${c.id}" data-name="${esc(c.title)}">See it on the market</button><button type="button" class="btn" data-film="${c.id}">About this film</button></div>`;
     const list = async price => {
       box.querySelectorAll("#mkSell button").forEach(b => b.disabled = true);
-      try { await rpc("market_list", { p_film: c.id, p_price: price }); snd.list(); toast(price ? `${c.title} is up for sale for ${nCoins(price)}.` : `${c.title} is open to swaps.`); tab = "market"; mk.view = "mine"; await loadPacks(); render(); box.scrollTop = 0; }
+      try { await rpc("market_list", { p_film: c.id, p_price: price }); snd.list(); toast(price ? `${c.title} is up for sale for ${nCoins(price)}.` : `${c.title} is open to trades.`); tab = "market"; mk.view = "mine"; await loadPacks(); render(); box.scrollTop = 0; }
       catch (e) { toast(e.message); box.querySelectorAll("#mkSell button").forEach(b => b.disabled = false); }
     };
     $("mkSell").onsubmit = e => { e.preventDefault(); const v = Math.round(+$("mkPrice").value); if (!(v >= 1 && v <= 5000000)) { toast("Pick a price from 1 to 5,000,000 coins."); $("mkPrice").focus(); return; } list(v); };
@@ -160,7 +160,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
 
   /* ---------- market ---------- */
   const mtabs = () => `<div class="ptabs msub" role="group" aria-label="Market">${[["browse", "Browse"], ["mine", "My market"]].map(([k, n]) => `<button type="button" data-mview="${k}" aria-pressed="${mk.view === k}">${n}${k === "mine" && packs.news ? `<i class="pdot">${packs.news}</i>` : ""}</button>`).join("")}</div>`;
-  const priceTag = l => l.price ? `${coinIco}${num(l.price)}` : "Swaps only";
+  const priceTag = l => l.price ? `${coinIco}${num(l.price)}` : "Trades only";
   let listings = new Map(), mseq = 0;
   function renderMarket() {
     const sel = (id, v, name, o) => `<select id="${id}" aria-label="${name}">${o.map(([k, n]) => `<option value="${k}" ${k === v ? "selected" : ""}>${n}</option>`).join("")}</select>`;
@@ -178,7 +178,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (seq !== mseq || grid !== $("mkGrid")) return;
     if (!from) { grid.innerHTML = ""; listings.clear(); }
     list.forEach(l => listings.set(l.id, l));
-    grid.insertAdjacentHTML("beforeend", list.map(l => `<div class="mitem">${cardHtml(l.card, `data-listing="${l.id}"`)}<p class="mprice">${priceTag(l)}</p><p class="mwho">${l.mine ? "Yours" : l.offered ? "Offer sent" : esc(l.seller)}</p></div>`).join(""));
+    grid.insertAdjacentHTML("beforeend", list.map(l => `<div class="mitem">${cardHtml(l.card, `data-listing="${l.id}"`)}<p class="mprice">${priceTag(l)}</p><p class="mwho">${l.mine ? "Yours" : l.offered ? "Trade sent" : esc(l.seller)}</p></div>`).join(""));
     if (!from && !list.length) grid.innerHTML = `<p class="note">${mk.film || mk.q || mk.tier ? "Nothing like that for sale right now." : "Nothing for sale yet. Open a card in your collection to put the first one up."}</p>`;
     const more = $("mkMore"); more.classList.toggle("hide", list.length < 40); more.onclick = () => loadMarket(from + 40);
   }
@@ -189,51 +189,72 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     box.innerHTML = `${packX}${back("market", "Market")}${bigCard(c)}<div class="pres"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2>
       <p class="note">${l.mine ? "Your card" : `Sold by <button type="button" class="link" data-who="${esc(l.seller)}">${esc(l.seller)}</button>`} · ${l.have ? `You have ${l.have}` : "You don't have this one"}</p></div>
       <div class="pacts">${l.mine ? `<button class="btn" data-mview="mine">Go to My market</button>` : `${l.price ? (short > 0 ? `<p class="note pshort">It costs ${nCoins(l.price)}. You need ${num(short)} more.</p>` : `<button class="btn primary" id="mkBuy">Buy for ${coinIco}${num(l.price)}</button>`) : ""}
-      ${l.offered ? `<p class="note pshort">You've sent an offer. It's in My market.</p>` : `<button class="btn ${l.price ? "" : "primary"}" id="mkOffer">Offer a swap</button>`}`}<button class="btn" data-film="${c.id}">About this film</button></div>`;
+      ${l.offered ? `<p class="note pshort">You've sent a trade. It's in My market.</p>` : `<button class="btn ${l.price ? "" : "primary"}" id="mkOffer">Trade</button>`}`}<button class="btn" data-film="${c.id}">About this film</button></div>`;
     if ($("mkBuy")) twice($("mkBuy"), `Tap again to buy for ${coinIco}${num(l.price)}`, async () => {
       const r = await rpc("market_buy", { p_id: l.id, p_price: l.price }); packs.coins = r.coins; snd.buy(); if (!calm() && ["gold", "legend", "mythic"].includes(c.tier)) confetti();
       toast(r.copies > 1 ? `${c.title} is yours. You now have ${r.copies}.` : `${c.title} is yours.`); await loadPacks(); tab = "cards"; tier = null; query = ""; render(); box.scrollTop = 0;
     });
     if ($("mkOffer")) $("mkOffer").onclick = () => { snd.lift(); offer(l); };
   }
+  // A trade has two sides, each with up to 10 cards. Yours can have coins as well.
   function offer(l) {
-    const box = $("packBox"), pick = new Map(); let q = "", seq = 0; const mine = new Map(); box.scrollTop = 0;
-    box.innerHTML = `${packX}<button type="button" class="link pback" id="ofBack">‹ Back</button><h2>Offer a swap</h2><div class="mwant">${thumb(l.card)}<p>For <b>${esc(l.card.title)}</b> from ${esc(l.seller)}.<br><span class="note">Pick up to 5 cards, add coins, or both. They're held until ${esc(l.seller)} answers, and you can take the offer back any time.</span></p></div>
-      <div class="mpicked" id="ofPicked" aria-live="polite"></div>${search("ofQ", "", "Search your cards")}<div class="pgrid mpick" id="ofGrid"></div>
-      <div class="mfoot"><label for="ofCoins">Coins to add <small>(you have ${num(packs.coins)})</small></label><div class="mrow"><input id="ofCoins" type="number" inputmode="numeric" min="0" max="${packs.coins}" step="1" placeholder="0" autocomplete="off"><button class="btn primary" id="ofSend">Send offer</button></div></div>`;
+    const box = $("packBox"), MAX = 10, who = esc(l.seller), known = new Map(); let side = "give", q = "", seq = 0; box.scrollTop = 0;
+    const picks = { give: new Map(), get: new Map() }, count = k => [...picks[k].values()].reduce((a, b) => a + b, 0) + (k === "get" ? 1 : 0); // the listed card is always in
+    const ids = k => [...picks[k]].flatMap(([id, n]) => Array(n).fill(id));
+    box.innerHTML = `${packX}<button type="button" class="link pback" id="ofBack">‹ Back</button><h2>Trade with ${who}</h2>
+      <div class="tside"><h3>You give <small id="ofN1"></small></h3><div class="mpicked" id="ofGive" aria-live="polite"></div></div>
+      <div class="tside"><h3>You get <small id="ofN2"></small></h3><div class="mpicked" id="ofGet" aria-live="polite"></div></div>
+      <div class="ptabs msub" role="group" aria-label="Whose cards"><button type="button" data-side="give">Your cards</button><button type="button" data-side="get">${who}'s cards</button></div>
+      ${search("ofQ", "", "Search cards")}<div class="pgrid mpick" id="ofGrid"></div>
+      <p class="note">Your cards and coins are held until ${who} answers. You can take them back any time.</p>
+      <div class="mfoot"><label for="ofCoins">Add coins to sweeten the deal <small>You have ${num(packs.coins)}</small></label><div class="mrow"><input id="ofCoins" type="number" inputmode="numeric" min="0" max="${Math.min(packs.coins, 5000000)}" step="1" placeholder="0" autocomplete="off"><button class="btn primary" id="ofSend">Send trade</button></div></div>`;
     $("ofBack").onclick = () => { snd.put(); listing(l); };
-    const count = () => [...pick.values()].reduce((a, b) => a + b, 0);
-    const drawPick = () => {
-      $("ofPicked").innerHTML = count() ? [...pick].map(([id, n]) => Array(n).fill(`<button type="button" class="mrm" data-rm="${id}" aria-label="Take out ${esc(mine.get(id).title)}">${thumb({ ...mine.get(id), copies: 0 })}</button>`).join("")).join("") : `<p class="note">No cards picked yet.</p>`;
-      box.querySelectorAll("#ofGrid [data-pick]").forEach(b => b.classList.toggle("on", pick.has(+b.dataset.pick)));
+    const coins = () => Math.round(+$("ofCoins").value || 0);
+    const chips = k => ids(k).map(id => `<button type="button" class="mrm" data-rm="${id}" aria-label="Take out ${esc(known.get(id).title)}" title="Take out">${thumb({ ...known.get(id), copies: 0 })}</button>`).join("");
+    const draw = () => {
+      const c = coins(), g = chips("give");
+      $("ofGive").innerHTML = g || c > 0 ? `${g}${c > 0 ? `<span class="mcoins">${g ? "+ " : ""}${coinIco}${num(c)}</span>` : ""}` : `<p class="note">Pick cards below, add coins, or both.</p>`;
+      $("ofGet").innerHTML = thumb({ ...l.card, copies: 0 }) + chips("get");
+      $("ofN1").textContent = `${count("give")} of ${MAX} cards`; $("ofN2").textContent = `${count("get")} of ${MAX} cards`;
+      box.querySelectorAll("[data-side]").forEach(b => b.setAttribute("aria-pressed", b.dataset.side === side));
+      box.querySelectorAll("#ofGrid [data-pick]").forEach(b => b.classList.toggle("on", picks[side].has(+b.dataset.pick)));
     };
-    const load = async () => { const s = ++seq; let list; try { list = await rpc("my_cards", { p_tier: null, p_offset: 0, p_limit: 120, p_q: q || null }); } catch (e) { return; } const g = $("ofGrid"); if (s !== seq || !g) return; list.forEach(c => mine.set(c.id, c)); g.innerHTML = list.map(c => cardHtml(c, `data-pick="${c.id}"`)).join("") || `<p class="note">${q ? "No cards match that." : "You don't have any cards to offer yet, but you can offer coins."}</p>`; drawPick(); };
-    $("ofQ").oninput = e => later(() => { q = e.target.value.trim(); load(); });
-    $("ofGrid").onclick = e => { const b = e.target.closest("[data-pick]"); if (!b) return; const id = +b.dataset.pick, n = pick.get(id) || 0; if (count() >= 5) { toast("That's 5 cards, the most you can offer."); return; } if (n >= mine.get(id).copies) { toast("That's all the copies you have."); return; } pick.set(id, n + 1); snd.add(count() - 1); drawPick(); };
-    $("ofPicked").onclick = e => { const b = e.target.closest("[data-rm]"); if (!b) return; const id = +b.dataset.rm, n = pick.get(id); n > 1 ? pick.set(id, n - 1) : pick.delete(id); snd.remove(); drawPick(); };
+    let stock = new Map();
+    const load = async () => {
+      const n = ++seq, k = side; let list; try { list = k === "give" ? await rpc("my_cards", { p_tier: null, p_offset: 0, p_limit: 120, p_q: q || null }) : await rpc("trade_cards", { p_id: l.id, p_q: q || null }); } catch (e) { if (n === seq && $("ofGrid")) $("ofGrid").innerHTML = `<p class="note">Couldn't load those cards. ${esc(e.message)}</p>`; return; }
+      const g = $("ofGrid"); if (n !== seq || !g) return; stock = new Map(list.map(c => [c.id, c.copies])); list.forEach(c => known.set(c.id, c));
+      g.innerHTML = list.map(c => cardHtml(c, `data-pick="${c.id}"`)).join("") || `<p class="note">${q ? "No cards match that." : k === "give" ? "You don't have any cards to trade yet, but you can offer coins." : `${who} doesn't have any other cards.`}</p>`; g.scrollTop = 0; draw();
+    };
+    box.querySelectorAll("[data-side]").forEach(b => b.onclick = () => { if (b.dataset.side === side) return; side = b.dataset.side; q = $("ofQ").value = ""; $("ofGrid").innerHTML = `<p class="note">Loading…</p>`; draw(); load(); });
+    $("ofQ").oninput = e => later(() => { q = e.target.value.trim(); load(); }); $("ofCoins").oninput = draw;
+    $("ofGrid").onclick = e => { const b = e.target.closest("[data-pick]"); if (!b) return; const id = +b.dataset.pick, p = picks[side], n = p.get(id) || 0; if (count(side) >= MAX) { toast(`That's ${MAX} cards, the most for each side.`); return; } if (n >= stock.get(id)) { toast(side === "give" ? "That's all the copies you have." : `That's all the copies ${l.seller} has.`); return; } p.set(id, n + 1); snd.add(count(side) - 1); draw(); };
+    [["ofGive", "give"], ["ofGet", "get"]].forEach(([el, k]) => $(el).onclick = e => { const b = e.target.closest("[data-rm]"); if (!b) return; const id = +b.dataset.rm, n = picks[k].get(id); n > 1 ? picks[k].set(id, n - 1) : picks[k].delete(id); snd.remove(); draw(); });
     $("ofSend").onclick = async () => {
-      const coins = Math.round(+$("ofCoins").value || 0), list = [...pick].flatMap(([id, n]) => Array(n).fill(id));
-      if (!list.length && !coins) { toast("Add a card or some coins first."); return; } if (coins < 0 || coins > packs.coins) { toast(`You have ${nCoins(packs.coins)}.`); return; }
+      const c = coins(), list = ids("give"), max = Math.min(packs.coins, 5000000);
+      if (!list.length && !c) { toast("Add a card or some coins to your side."); return; } if (c < 0 || c > max) { toast(packs.coins > max ? "You can add up to 5,000,000 coins." : `You have ${nCoins(packs.coins)}.`); return; }
       $("ofSend").disabled = true;
-      try { await rpc("market_offer", { p_id: l.id, p_cards: list, p_coins: coins }); snd.send(); toast(`Offer sent to ${l.seller}.`); mk.view = "mine"; tab = "market"; await loadPacks(); render(); box.scrollTop = 0; } catch (e) { toast(e.message); if ($("ofSend")) $("ofSend").disabled = false; }
+      try { await rpc("market_offer", { p_id: l.id, p_cards: list, p_coins: c, p_wants: ids("get") }); snd.send(); toast(`Trade sent to ${l.seller}.`); mk.view = "mine"; tab = "market"; await loadPacks(); render(); box.scrollTop = 0; } catch (e) { toast(isNetErr(e) ? "You lost connection. Check My market before trying again." : e.message); if ($("ofSend")) $("ofSend").disabled = false; }
     };
-    load();
+    draw(); load();
   }
   const ago = t => { const m = Math.max(0, (Date.now() - new Date(t)) / 60000); return m < 1 ? "just now" : m < 60 ? `${Math.floor(m)}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`; };
-  const NEWS = { sold: n => `<b>${esc(n.title)}</b> sold to ${n.w} for ${nCoins(n.coins)}.`, offer: n => `${n.w} made an offer for <b>${esc(n.title)}</b>.`, accepted: n => `${n.w} said yes. <b>${esc(n.title)}</b> is yours.`, declined: n => `${n.w} turned down your offer for <b>${esc(n.title)}</b>.`, returned: n => `<b>${esc(n.title)}</b> left the market, so your offer came back.` };
-  const swapHtml = o => `<div class="mswap">${o.cards.map(thumb).join("")}${o.coins ? `<span class="mcoins">${o.cards.length ? "+ " : ""}${coinIco}${num(o.coins)}</span>` : ""}</div>`;
+  const NEWS = { sold: n => `<b>${esc(n.title)}</b> sold to ${n.w} for ${nCoins(n.coins)}.`, offer: n => `${n.w} wants to trade for <b>${esc(n.title)}</b>.`, accepted: n => `${n.w} said yes to your trade for <b>${esc(n.title)}</b>.`, declined: n => `${n.w} turned down your trade for <b>${esc(n.title)}</b>.`, returned: n => `<b>${esc(n.title)}</b> left the market, so your trade came back.` };
+  // Both sides of a trade, from the point of view of whoever is looking
+  const names = list => { const n = new Map(); list.forEach(c => n.set(c.title, (n.get(c.title) || 0) + 1)); return [...n].map(([t, k]) => esc(t) + (k > 1 ? ` ×${k}` : "")).join(", "); };
+  const sideHtml = (name, list, coins) => `<div class="mswap"><small>${name}</small>${list.map(thumb).join("")}${coins ? `<span class="mcoins">${list.length ? "+ " : ""}${coinIco}${num(coins)}</span>` : ""}${list.length ? `<p class="mnames">${names(list)}</p>` : ""}</div>`;
+  const tradeHtml = (o, card, sent) => { const theirs = [card, ...o.wants]; return sent ? sideHtml("You give", o.cards, o.coins) + sideHtml("You get", theirs) : sideHtml("You get", o.cards, o.coins) + sideHtml("You give", theirs); };
   async function renderMine() {
     const box = $("packBox"); box.innerHTML = `${head()}${mtabs()}<div id="mkMine"><p class="note">Loading…</p></div>`;
     let d; try { d = await rpc("market_mine"); } catch (e) { if ($("mkMine")) $("mkMine").innerHTML = `<p class="note">Couldn't load your market. ${esc(e.message)}</p>`; return; }
     packs.news = 0; renderPacksBtn(); const el = $("mkMine"); if (!el) return; box.querySelectorAll(".pdot").forEach(x => x.remove());
     el.innerHTML = `<h3 class="dayh">On sale <small>${d.selling.length}</small></h3>${d.selling.map(l => `<div class="mline"><div class="mtop">${thumb(l.card)}<div><b>${esc(l.card.title)}</b><p class="mprice">${priceTag(l)}</p></div><button class="btn" data-cancel="${l.id}">Take back</button></div>
-        ${l.offers.map(o => `<div class="moffer"><p><button type="button" class="link" data-who="${esc(o.who)}">${esc(o.who)}</button> offers</p>${swapHtml(o)}<div class="mrow"><button class="btn primary" data-yes="${o.id}">Accept</button><button class="btn" data-no="${o.id}">No thanks</button></div></div>`).join("")}</div>`).join("") || `<p class="note">Nothing on sale. Open a card in your collection to sell it.</p>`}
-      ${d.offers.length ? `<h3 class="dayh">Offers you've made <small>${d.offers.length}</small></h3>${d.offers.map(o => `<div class="mline"><div class="mtop">${thumb(o.card)}<div><b>${esc(o.card.title)}</b><p class="mwho">from ${esc(o.seller)}</p></div><button class="btn" data-withdraw="${o.id}">Take back</button></div>${swapHtml(o)}</div>`).join("")}` : ""}
+        ${l.offers.map(o => `<div class="moffer"><p><button type="button" class="link" data-who="${esc(o.who)}">${esc(o.who)}</button> wants to trade</p>${tradeHtml(o, l.card)}<div class="mrow"><button class="btn primary" data-yes="${o.id}" data-wants="${o.wants.length}">Accept</button><button class="btn" data-no="${o.id}">No thanks</button></div></div>`).join("")}</div>`).join("") || `<p class="note">Nothing on sale. Open a card in your collection to sell it.</p>`}
+      ${d.offers.length ? `<h3 class="dayh">Trades you've sent <small>${d.offers.length}</small></h3>${d.offers.map(o => `<div class="mline"><div class="mtop">${thumb(o.card)}<div><b>${esc(o.card.title)}</b><p class="mwho">from ${esc(o.seller)}</p></div><button class="btn" data-withdraw="${o.id}">Take back</button></div>${tradeHtml(o, o.card, true)}</div>`).join("")}` : ""}
       ${d.news.length ? `<h3 class="dayh">What's happened</h3><ul class="mnews">${d.news.map(n => `<li class="${n.fresh ? "fresh" : ""}"><span>${(NEWS[n.kind] || (() => ""))({ ...n, w: n.who ? esc(n.who) : "Someone" })}</span><small>${ago(n.at)}</small></li>`).join("")}</ul>` : ""}`;
     const redo = async () => { await loadPacks(); if (tab === "market" && mk.view === "mine" && $("mkMine")) renderMine(); };
     const act = (sel, fn, arg, msg) => el.querySelectorAll(`[data-${sel}]`).forEach(b => b.onclick = async () => { b.disabled = true; try { await rpc(fn, arg(+b.dataset[sel])); sel === "no" ? snd.no() : snd.home(); toast(msg); } catch (e) { toast(e.message); } redo(); });
-    act("cancel", "market_cancel", id => ({ p_id: id }), "It's back in your collection."); act("withdraw", "market_withdraw", id => ({ p_offer: id }), "Your offer is back with you."); act("no", "market_answer", id => ({ p_offer: id, p_yes: false }), "Offer turned down.");
-    el.querySelectorAll("[data-yes]").forEach(b => twice(b, "Tap again to swap", async () => { await rpc("market_answer", { p_offer: +b.dataset.yes, p_yes: true }); snd.deal(); toast("Swapped. It's all in your collection."); redo(); }));
+    act("cancel", "market_cancel", id => ({ p_id: id }), "It's back in your collection."); act("withdraw", "market_withdraw", id => ({ p_offer: id }), "Your cards and coins are back with you."); act("no", "market_answer", id => ({ p_offer: id, p_yes: false }), "Trade turned down.");
+    el.querySelectorAll("[data-yes]").forEach(b => twice(b, "Tap again to trade", async () => { await rpc("market_answer", { p_offer: +b.dataset.yes, p_yes: true, p_wants: +b.dataset.wants }); snd.deal(); toast("Trade done. It's all in your collection."); redo(); }));
   }
 
   /* ---------- sounds ----------
@@ -447,7 +468,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (run.skip && (c.tier === "legend" || c.tier === "mythic")) confetti();
     const res = $("shRes"); shown = Date.now(); res.classList.remove("hide");
     res.innerHTML = `<div aria-live="polite"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note">${r.dup ? `You now have ${r.copies} of these. Keep them, or sell one.` : "New card. It's in your collection."}</p></div>
-      <div class="pacts">${packBtns(true)}<div class="mrow"><button class="btn" data-sell>Sell or swap</button><button class="btn" data-home>Collection</button></div></div><p class="pcoins low">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>`;
+      <div class="pacts">${packBtns(true)}<div class="mrow"><button class="btn" data-sell>Sell or trade</button><button class="btn" data-home>Collection</button></div></div><p class="pcoins low">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>`;
     res.onclick = e => {
       if (Date.now() - shown < 450) return; // a late tap to skip mustn't press what's just appeared
       const o = e.target.closest("[data-open]"); if (o) { o.disabled = true; openPack(o.dataset.open); return; }
