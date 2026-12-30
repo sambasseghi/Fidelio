@@ -37,7 +37,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   const gotCoins = n => { if (packs) packs.coins = n; renderPacksBtn(); };
   const canBuy = n => !packs || n >= packs.price;
   // what each pack is called, its promise, and the colours of the bits that fly off
-  const KINDS = { red: ["Film pack", "One film card.", ["#c3122b", "#e9b95a", "#8d0f20"]], green: ["Premium pack", "Twice the chance of a Legend.", ["#0a9a58", "#f0c868", "#04502f"]], blue: ["Royal pack", "Silver or better, every time.", ["#2349d6", "#dbe5f8", "#10226f"]], gold: ["Gold pack", "A Legend every time, or a Mythic.", ["#f7cf62", "#d49a2a", "#fff0bd"]] };
+  const KINDS = { red: ["Film pack", "One film card", ["#c3122b", "#e9b95a", "#8d0f20"]], green: ["Premium pack", "Increased odds", ["#0a9a58", "#f0c868", "#04502f"]], blue: ["Royal pack", "Silver or better, every time", ["#2349d6", "#dbe5f8", "#10226f"]], gold: ["Gold pack", "Guaranteed Legend", ["#f7cf62", "#d49a2a", "#fff0bd"]] };
   const sel = () => packs.packs.find(p => p.id === kind) || packs.packs[0];
   const checkFree = () => { if (packs && !packs.free && Date.now() > packs.freeAt) loadPacks(); };
 
