@@ -262,3 +262,41 @@ export function drawLeader(x, w, h, o) { // o: n, sweep 0..1, clue, burn 0..1, t
     x.globalCompositeOperation = "destination-out"; path(0); x.fillStyle = "#000"; x.fill(); x.globalCompositeOperation = "source-over";
   }
 }
+
+// The back of a card you own. Each rarity has its own colour and its own pattern, richer as the cards get rarer.
+const BACK = {
+  bronze: { in: "#7a4523", out: "#271207", line: "#e0a06a", light: "#ffdcb8", dark: "#8d5228", plate: "#1d0e06" },
+  silver: { in: "#66707f", out: "#1d222b", line: "#dfe5ee", light: "#ffffff", dark: "#8a93a1", plate: "#12161c" },
+  gold: { in: "#b27a14", out: "#3d2503", line: "#ffd978", light: "#fff4c8", dark: "#b9801c", plate: "#1e1203" },
+  legend: { in: "#d2401c", out: "#3f0719", line: "#ffc27a", light: "#fff0cf", dark: "#d9772a", plate: "#22050d" },
+  mythic: { in: "#7a3fc4", out: "#0f1140", line: "#efe2ff", light: "#ffffff", dark: "#a77fe0", plate: "#120a2c" },
+};
+const backs = {};
+export async function rarityBack(tier) {
+  if (backs[tier]) return backs[tier];
+  try { await Promise.all([document.fonts.load('60px "Italiana"'), document.fonts.load('60px "Bebas Neue"')]); } catch (e) {}
+  const B = BACK[tier] || BACK.bronze, w = 750, h = 1200, [c, x] = mk(w, h), cx = w / 2, cy = 520;
+  const g = x.createRadialGradient(cx, cy, 30, cx, cy, 800); g.addColorStop(0, B.in); g.addColorStop(1, B.out); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  if (tier === "mythic") { const m = x.createLinearGradient(0, 0, w, h); ["#ff7ac8", "#8d5bff", "#35b6ff", "#4fe3b8", "#ffd36b", "#ff7ac8"].forEach((k, i) => m.addColorStop(i / 5, k)); x.globalAlpha = .5; x.fillStyle = m; x.fillRect(0, 0, w, h); x.globalAlpha = 1; }
+  // the pattern, inside the frame
+  x.save(); deco(x, 58, 58, w - 58, h - 58, 24); x.clip(); x.strokeStyle = x.fillStyle = B.line; x.lineWidth = 3;
+  const rays = (n, a) => { x.globalAlpha = a; for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2, d = Math.PI / n / 2; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(t - d) * 1100, cy + Math.sin(t - d) * 1100); x.lineTo(cx + Math.cos(t + d) * 1100, cy + Math.sin(t + d) * 1100); x.closePath(); x.fill(); } };
+  if (tier === "bronze") { x.globalAlpha = .38; for (let y = -60; y < h + 120; y += 44) { x.beginPath(); for (let i = 0; i <= 10; i++) x.lineTo(i * 75, y + (i % 2 ? 0 : 50)); x.stroke(); } }
+  else if (tier === "silver") { x.globalAlpha = .34; for (let i = -20; i < 40; i++) { x.beginPath(); x.moveTo(cx + i * 75 - 600, 0); x.lineTo(cx + i * 75, 1200); x.moveTo(cx - i * 75 + 600, 0); x.lineTo(cx - i * 75, 1200); x.stroke(); } x.globalAlpha = .6; for (let r = 0; r <= 16; r++) for (let i = -6; i <= 6; i++) { const px = cx + i * 75 + (r % 2 ? 37.5 : 0), py = r * 75; x.beginPath(); x.moveTo(px, py - 9); x.lineTo(px + 6, py); x.lineTo(px, py + 9); x.lineTo(px - 6, py); x.fill(); } }
+  else if (tier === "gold") { // fans, like the front of an old picture house
+    for (let r = 0; r < 22; r++) for (let i = -1; i < 7; i++) { const px = i * 125 + (r % 2 ? 62.5 : 0), py = r * 62.5; x.globalAlpha = 1; x.beginPath(); x.arc(px, py, 62.5, 0, 7); x.fillStyle = r % 2 ? "#8a5a0c" : "#7a4e0a"; x.fill(); x.globalAlpha = .55; [60, 43, 26].forEach(q => { x.beginPath(); x.arc(px, py, q, 0, 7); x.stroke(); }); }
+    const v = x.createRadialGradient(cx, cy, 200, cx, cy, 800); v.addColorStop(0, "rgba(255,200,80,.18)"); v.addColorStop(1, "rgba(40,20,0,.62)"); x.globalAlpha = 1; x.fillStyle = v; x.fillRect(0, 0, w, h); }
+  else if (tier === "legend") { rays(30, .3); x.globalAlpha = .75; for (let i = 0; i < 30; i++) { const t = (i + .5) / 30 * Math.PI * 2; for (let q = 300; q < 900; q += 62) { x.beginPath(); x.arc(cx + Math.cos(t) * q, cy + Math.sin(t) * q, 3 + q / 220, 0, 7); x.fill(); } } }
+  else { rays(24, .2); x.globalAlpha = .4; for (let q = 290; q < 1000; q += 58) { x.beginPath(); x.arc(cx, cy, q, 0, 7); x.stroke(); } x.globalAlpha = .95; for (let i = 0; i < 46; i++) { const t = i * 2.39996, q = 265 + i * 13.5; star(x, cx + Math.cos(t) * q, cy + Math.sin(t) * q, 9 + (i * 7 % 13), "#ffffff", "#e3ccff"); } }
+  x.restore(); x.globalAlpha = 1;
+  // frame, star and name plate
+  x.strokeStyle = B.line; x.lineWidth = 10; deco(x, 34, 34, w - 34, h - 34, 24); x.stroke(); x.lineWidth = 3; deco(x, 56, 56, w - 56, h - 56, 24); x.stroke();
+  x.beginPath(); x.arc(cx, cy, 226, 0, 7); x.fillStyle = B.plate; x.fill(); x.lineWidth = 9; x.stroke(); x.beginPath(); x.arc(cx, cy, 208, 0, 7); x.lineWidth = 2; x.stroke();
+  x.fillStyle = B.line; for (let i = 0; i < 44; i++) { const t = i / 44 * Math.PI * 2; x.beginPath(); x.arc(cx + Math.cos(t) * 193, cy + Math.sin(t) * 193, 4, 0, 7); x.fill(); }
+  star(x, cx, cy + 8, 168, B.light, B.dark);
+  deco(x, 84, 800, w - 84, 962, 20); x.fillStyle = B.plate; x.fill(); x.lineWidth = 7; x.stroke(); deco(x, 98, 814, w - 98, 948, 16); x.lineWidth = 2; x.stroke();
+  x.fillStyle = B.light; x.textBaseline = "middle"; x.font = "400 118px Italiana, Georgia, serif"; spaced(x, "FIDELIO", cx, 886, 14); // thickened a little, as the letters are very fine at card size
+  x.strokeStyle = B.light; x.lineWidth = 2.5; { const w0 = [..."FIDELIO"].map(k => x.measureText(k).width); let q = cx - (w0.reduce((a, b) => a + b, 0) + 84) / 2; [..."FIDELIO"].forEach((k, i) => { x.strokeText(k, q, 886); q += w0[i] + 14; }); } x.strokeStyle = B.line;
+  const t = tier.toUpperCase(); x.font = '400 54px "Bebas Neue", Impact, sans-serif'; const tw = x.measureText(t).width + t.length * 12 + 64; deco(x, cx - tw / 2, 1004, cx + tw / 2, 1078, 12); x.fillStyle = B.plate; x.fill(); x.lineWidth = 4; x.stroke(); x.fillStyle = B.line; spaced(x, t, cx, 1044, 12);
+  return backs[tier] = c.toDataURL("image/jpeg", .9);
+}

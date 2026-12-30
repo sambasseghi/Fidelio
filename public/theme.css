@@ -789,3 +789,8 @@ html.calm .flip-in { transition: none !important; }
 .tside h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 6px; font: 600 16px/1.2 Inter, sans-serif; } .tside h3 small { font-weight: 500; font-size: 14px; color: var(--mute); } .tside .mpicked { flex-wrap: wrap; padding: 8px 10px; }
 .mswap > small { flex: 0 0 100%; font-size: 14px; color: var(--mute); } .mline > .mswap { margin-left: 0; } .mfoot label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .mswap .mnames { flex: 0 0 100%; margin: 0; font-size: 14px; line-height: 1.4; } #packBox h2 + .tside { margin-top: 12px; }
+/* Turning a card over */
+.cflip { perspective: 1100px; } .cturn { position: relative; width: 218px; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.35, .1, .2, 1.15); } .cturn.on { transform: rotateY(180deg); }
+.cside { -webkit-backface-visibility: hidden; backface-visibility: hidden; } .cback { position: absolute; inset: 0; transform: rotateY(180deg); } .cback .fcin { background-size: cover; background-position: center; } .cflip .fcard:hover { transform: none; }
+.cflipb { display: flex; justify-content: center; margin: 0 0 12px; } .cflipb .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; }
+@media (prefers-reduced-motion: reduce) { .cturn { transition: none; } }

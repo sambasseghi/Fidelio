@@ -137,13 +137,22 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   }
   const back = (to, txt) => `<button type="button" class="link pback" data-back="${to}">‹ ${txt}</button>`;
   const bigCard = c => `<div class="pstage done t-${c.tier}"><i class="prays"></i><button type="button" class="fcard big t-${c.tier}" data-film="${c.id}" aria-label="About ${esc(c.title)}">${face({ ...c, copies: 0 }, true)}</button></div>`;
+  // Your own card can be turned over. The back is drawn the first time it's needed.
+  const flipCard = c => `<div class="pstage done t-${c.tier}"><i class="prays"></i><div class="cflip"><div class="cturn" id="cTurn"><div class="cside"><button type="button" class="fcard big t-${c.tier}" data-film="${c.id}" aria-label="About ${esc(c.title)}">${face({ ...c, copies: 0 }, true)}</button></div><div class="cside cback" inert><button type="button" class="fcard big t-${c.tier}" id="cBack" aria-label="Turn the card back over"><span class="fcin"></span></button></div></div></div></div><div class="cflipb"><button type="button" class="btn" id="cFlip" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4.5L20 9M20 4v5h-5M20 13a8 8 0 0 1-14 4.5L4 15M4 20v-5h5"/></svg>Flip card</button></div>`;
+  function flips(c) {
+    const turn = $("cTurn"), [front, rear] = turn.children, b = $("cFlip"), art = import("./pack3d.js").then(m => (art3d = art3d || m, m.rarityBack(c.tier))).then(u => { rear.querySelector(".fcin").style.backgroundImage = `url(${u})`; }).catch(() => {});
+    let on = false, busy = false;
+    const go = async () => { if (busy) return; busy = true; await art; busy = false; if (!turn.isConnected) return; on = !on; snd.flip(); turn.classList.toggle("on", on); front.inert = on; rear.inert = !on; b.setAttribute("aria-pressed", on); };
+    b.onclick = go; $("cBack").onclick = async () => { await go(); b.focus({ preventScroll: true }); };
+  }
   // One of your own cards: put it up for sale or for trades
   async function ownCard(c) {
     const box = $("packBox"); stopIdle(); box.scrollTop = 0;
-    box.innerHTML = `${packX}${back("cards", "Collection")}${bigCard(c)}<div class="pres"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note" id="mkInfo">&nbsp;</p></div>
+    box.innerHTML = `${packX}${back("cards", "Collection")}${flipCard(c)}<div class="pres"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note" id="mkInfo">&nbsp;</p></div>
       <form class="msell" id="mkSell" novalidate><label for="mkPrice">Your price in coins</label><div class="mrow"><input id="mkPrice" type="number" inputmode="numeric" min="1" max="5000000" step="1" placeholder="100" autocomplete="off"><button class="btn primary">Sell it</button></div>
       <p class="note">Any price you like. Players can also offer you trades.</p><button type="button" class="btn" id="mkSwapOnly">Trades only, no price</button></form>
       <div class="pacts mact2"><button type="button" class="btn" data-find="${c.id}" data-name="${esc(c.title)}">See it on the market</button><button type="button" class="btn" data-film="${c.id}">About this film</button></div>`;
+    flips(c);
     const list = async price => {
       box.querySelectorAll("#mkSell button").forEach(b => b.disabled = true);
       try { await rpc("market_list", { p_film: c.id, p_price: price }); snd.list(); toast(price ? `${c.title} is up for sale for ${nCoins(price)}.` : `${c.title} is open to trades.`); tab = "market"; mk.view = "mine"; await loadPacks(); render(); box.scrollTop = 0; }
