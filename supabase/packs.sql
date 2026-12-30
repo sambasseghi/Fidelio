@@ -100,9 +100,25 @@ begin
                  from film_cards c join films f on f.id = c.film_id where c.user_id = u group by 1) x));
 end $$;
 
+-- Picks one film by the odds and gives it to the player
+create or replace function public.fid_draw(p_user uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare x double precision := random() * 100; t text; fid bigint; n int;
+begin
+  t := case when x < 0.005 then 'mythic' when x < 4 then 'legend' when x < 17 then 'gold' when x < 50 then 'silver' else 'bronze' end;
+  -- half the Bronze cards are well known films, or nearly all of them would be ones few people have heard of
+  if t = 'bronze' and random() < .5 then select id into fid from films where coalesce(votes, 0) < 1000 and id not in (345, 157336, 8363, 1018) order by random() limit 1; end if;
+  if fid is null then select id into fid from films where votes >= 1000 and public.fid_card_tier(id, rating::numeric, votes, poster) = t order by random() limit 1; end if;
+  if fid is null then raise exception 'Packs aren''t ready yet. Try again soon.'; end if;
+  insert into film_cards (user_id, film_id) values (p_user, fid) on conflict (user_id, film_id) do update set copies = film_cards.copies + 1
+    returning copies into n; -- doubles are kept, to swap or sell on the market
+  return json_build_object('card', public.fid_card_json(fid), 'dup', n > 1, 'copies', n);
+end $$;
+revoke execute on function public.fid_draw(uuid) from public, anon, authenticated;
+
 create or replace function public.open_pack(p_free boolean) returns json
 language plpgsql security definer set search_path = public as $$
-declare u uuid := public.fid_uid(); w wallets; price int := public.fid_pack_price(); x double precision := random() * 100; t text; fid bigint; n int;
+declare u uuid := public.fid_uid(); w wallets; price int := public.fid_pack_price(); r json;
 begin
   insert into wallets (user_id) values (u) on conflict do nothing;
   select * into w from wallets where user_id = u for update; -- one pack at a time, so a double tap can't open two
@@ -113,15 +129,24 @@ begin
     if w.coins < price then raise exception 'You need % coins for a pack.', price; end if;
     perform public.fid_add_coins(u, -price, 'pack');
   end if;
-  t := case when x < 0.005 then 'mythic' when x < 4 then 'legend' when x < 17 then 'gold' when x < 50 then 'silver' else 'bronze' end;
-  -- half the Bronze cards are well known films, or nearly all of them would be ones few people have heard of
-  if t = 'bronze' and random() < .5 then select id into fid from films where coalesce(votes, 0) < 1000 and id not in (345, 157336, 8363, 1018) order by random() limit 1; end if;
-  if fid is null then select id into fid from films where votes >= 1000 and public.fid_card_tier(id, rating::numeric, votes, poster) = t order by random() limit 1; end if;
-  if fid is null then raise exception 'Packs aren''t ready yet. Try again soon.'; end if;
-  insert into film_cards (user_id, film_id) values (u, fid) on conflict (user_id, film_id) do update set copies = film_cards.copies + 1
-    returning copies into n; -- doubles are kept, to swap or sell on the market
-  return json_build_object('card', public.fid_card_json(fid), 'dup', n > 1, 'copies', n, 'coins', (select coins from wallets where user_id = u));
+  r := public.fid_draw(u);
+  return json_build_object('card', r->'card', 'dup', r->'dup', 'copies', r->'copies', 'coins', (select coins from wallets where user_id = u));
 end $$;
+
+-- Ten packs in one go, at the same price and odds as ten single ones. All ten open or none do.
+create or replace function public.open_ten_packs() returns json
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public.fid_uid(); price int := public.fid_pack_price() * 10; have bigint; all_cards json[] := '{}';
+begin
+  insert into wallets (user_id) values (u) on conflict do nothing;
+  select coins into have from wallets where user_id = u for update;
+  if have < price then raise exception 'You need % coins for 10 packs.', price; end if;
+  perform public.fid_add_coins(u, -price, '10 packs');
+  for i in 1..10 loop all_cards := all_cards || public.fid_draw(u); end loop;
+  return json_build_object('cards', to_json(all_cards), 'coins', (select coins from wallets where user_id = u));
+end $$;
+revoke execute on function public.open_ten_packs() from public, anon;
+grant execute on function public.open_ten_packs() to authenticated;
 
 -- The player's own cards, best tier first.
 drop function if exists public.my_cards(text, int, int);

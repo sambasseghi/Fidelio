@@ -768,3 +768,13 @@ html.calm .flip-in { transition: none !important; }
 .hcoin { display: flex; flex: none; align-items: center; gap: 5px; min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--bulb); font: 600 15px/1 Inter, sans-serif; cursor: pointer; } .hcoin:hover b { text-decoration: underline; } .hcoin.hide { display: none; }
 .adm { display: inline-flex; align-items: center; text-decoration: none; } .adm.slim { display: none; } #out { white-space: nowrap; }
 @media (max-width: 520px) { .adm.wide { display: none; } .adm.slim { display: inline-flex; } #hdr { max-width: 100%; } #hdr .hrow { gap: 4px; max-width: 100%; } #hdr .who { min-width: 0; } #hdr .who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #hdr #out { flex: none; } }
+/* Ten packs at once */
+.sfan { position: absolute; inset: 0; border-radius: 16px; background-size: cover; border: 2px solid #b8893f; transform-origin: 50% 110%; box-shadow: 0 6px 16px rgba(0, 0, 0, .45); }
+.sten { top: 0; width: min(760px, 100%); padding-top: max(20px, env(safe-area-inset-top)); overflow-y: auto; display: flex; flex-direction: column; justify-content: safe center; animation: none; } .sten::before { display: none; }
+.tentop { padding: 0 48px; } .tengrid { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 12px; margin: 6px 0 20px; }
+.tencard { position: relative; width: calc((100% - 48px) / 5); max-width: 124px; perspective: 700px; } .tenturn { position: relative; transform-style: preserve-3d; } .tenturn .fcard { width: 100%; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.tenback { position: absolute; inset: 0; border-radius: 11px; background-size: cover; border: 2px solid #b8893f; transform: rotateY(180deg); -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.tennew { position: absolute; z-index: 2; top: -8px; right: -6px; padding: 4px 7px; border-radius: 9px; background: var(--red); color: #fff; font: 700 12px/1 Inter, sans-serif; box-shadow: 0 2px 6px rgba(0, 0, 0, .5); pointer-events: none; }
+.sten .pacts { width: min(380px, 100%); margin: 0 auto; } .pshow.ten .sbar { z-index: 5; }
+@media (max-width: 620px) { .tencard { width: calc((100% - 30px) / 4); } .tengrid { gap: 12px 10px; } }
+.sres .pacts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sres .pacts > * { grid-column: 1 / -1; } .sres .pacts > [data-open="buy"], .sres .pacts > [data-open="ten"] { grid-column: auto; padding: 0 6px; font-size: 15px; white-space: nowrap; gap: 4px; }
