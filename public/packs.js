@@ -140,9 +140,21 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   // Your own card can be turned over. The back is drawn the first time it's needed.
   const flipCard = c => `<div class="pstage done t-${c.tier}"><i class="prays"></i><div class="cflip"><div class="cturn" id="cTurn"><div class="cside"><button type="button" class="fcard big t-${c.tier}" data-film="${c.id}" aria-label="About ${esc(c.title)}">${face({ ...c, copies: 0 }, true)}</button></div><div class="cside cback" inert><button type="button" class="fcard big t-${c.tier}" id="cBack" aria-label="Turn the card back over"><span class="fcin"></span></button></div></div></div></div><div class="cflipb"><button type="button" class="btn" id="cFlip" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4.5L20 9M20 4v5h-5M20 13a8 8 0 0 1-14 4.5L4 15M4 20v-5h5"/></svg>Flip card</button></div>`;
   function flips(c) {
-    const turn = $("cTurn"), [front, rear] = turn.children, b = $("cFlip"), art = import("./pack3d.js").then(m => (art3d = art3d || m, m.rarityBack(c.tier))).then(u => { rear.querySelector(".fcin").style.backgroundImage = `url(${u})`; }).catch(() => {});
+    const turn = $("cTurn"), [front, rear] = turn.children, b = $("cFlip");
+    // the picture is fully ready before the first turn, so it can't pop in late
+    const art = import("./pack3d.js").then(m => (art3d = art3d || m, m.rarityBack(c.tier))).then(async u => { const im = new Image(); im.alt = ""; im.src = u; try { await im.decode(); } catch (e) {} rear.querySelector(".fcin").append(im); }).catch(() => {});
     let on = false, busy = false;
-    const go = async () => { if (busy) return; busy = true; await art; busy = false; if (!turn.isConnected) return; on = !on; snd.flip(); turn.classList.toggle("on", on); front.inert = on; rear.inert = !on; b.setAttribute("aria-pressed", on); };
+    const go = async () => {
+      if (busy) return; busy = true; await art; if (!turn.isConnected) return;
+      on = !on; snd.flip(); turn.classList.toggle("on", on); front.inert = on; rear.inert = !on; b.setAttribute("aria-pressed", on);
+      // One side shows at a time. They swap while the card is edge on and can't be seen, so there's never a mix of the two.
+      if (!calm() && turn.animate) {
+        const o = { duration: 620 }, d = on ? 1 : -1, out = on ? front : rear, into = on ? rear : front, at = .44;
+        out.animate([{ opacity: 1 }, { opacity: 1, offset: at }, { opacity: 0, offset: at }, { opacity: 0 }], o); into.animate([{ opacity: 0 }, { opacity: 0, offset: at }, { opacity: 1, offset: at }, { opacity: 1 }], o);
+        try { await turn.animate([{ transform: "rotateY(0deg) scale(1)", easing: "cubic-bezier(.5, 0, .9, .6)" }, { transform: `rotateY(${90 * d}deg) scale(.93)`, offset: at }, { transform: `rotateY(${-90 * d}deg) scale(.93)`, offset: at, easing: "cubic-bezier(.15, .6, .3, 1)" }, { transform: "rotateY(0deg) scale(1)" }], o).finished; } catch (e) {}
+      }
+      busy = false;
+    };
     b.onclick = go; $("cBack").onclick = async () => { await go(); b.focus({ preventScroll: true }); };
   }
   // One of your own cards: put it up for sale or for trades
