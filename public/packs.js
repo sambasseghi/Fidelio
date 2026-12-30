@@ -3,7 +3,7 @@
 import { makePackSound } from "./packsound.js";
 
 export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audio, tone, noise, openFilm, openProfile, configured, isNetErr, getMe, duck }) {
-  let packs = null, packSeq = 0, tab = "packs", tier = null, query = "", by = "type", shown = 0, art3d = null, idle = null;
+  let packs = null, packSeq = 0, tab = "packs", tier = null, query = "", by = "type", kind = "red", shown = 0, art3d = null, idle = null;
   const mk = { view: "browse", q: "", tier: "", sort: "new", film: null, filmName: "" };
   const TIERS = [["mythic", "Mythic"], ["legend", "Legend"], ["gold", "Gold"], ["silver", "Silver"], ["bronze", "Bronze"]], TIER_NAME = Object.fromEntries(TIERS);
   const coinIco = `<svg class="coin" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#e9b949" stroke="#8a5d17" stroke-width="1.5"/><circle cx="12" cy="12" r="7" fill="none" stroke="#a87423" stroke-width="1.2"/><path d="M10 8.5v7l5.5-3.5z" fill="#7a4e12"/></svg>`;
@@ -36,16 +36,31 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   }
   const gotCoins = n => { if (packs) packs.coins = n; renderPacksBtn(); };
   const canBuy = n => !packs || n >= packs.price;
+  // what each pack is called, its promise, and the colours of the bits that fly off
+  const KINDS = { red: ["Film pack", "One film card.", ["#c3122b", "#e9b95a", "#8d0f20"]], green: ["Premium pack", "Twice the chance of a Legend.", ["#0a9a58", "#f0c868", "#04502f"]], blue: ["Royal pack", "Silver or better, every time.", ["#2349d6", "#dbe5f8", "#10226f"]], gold: ["Gold pack", "A Legend every time, or a Mythic.", ["#f7cf62", "#d49a2a", "#fff0bd"]] };
+  const sel = () => packs.packs.find(p => p.id === kind) || packs.packs[0];
   const checkFree = () => { if (packs && !packs.free && Date.now() > packs.freeAt) loadPacks(); };
 
   /* ---------- the window ---------- */
   const packWait = () => { const m = Math.max(1, Math.ceil((packs.freeAt - Date.now()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
   const packBtns = again => {
-    const short = packs.price - packs.coins;
-    return (packs.free ? `<button class="btn primary" data-open="free">Open free pack</button>` : "")
-      + (short <= 0 ? `<button class="btn ${packs.free ? "" : "primary"}" data-open="buy">${again ? "Open 1" : "Buy a pack"} · ${coinIco}${packs.price}</button><button class="btn" data-open="ten" ${packs.coins < packs.price * 10 ? "disabled" : ""}>Open 10${again ? "" : " packs"} · ${coinIco}${num(packs.price * 10)}</button>`
-        : packs.free ? "" : `<p class="note pshort">${short} more coin${short === 1 ? "" : "s"} for the next pack. Your next free one is in ${packWait()}.</p>`);
+    const p = sel(), short = p.price - packs.coins, free = packs.free && (kind === "red" || again);
+    return (free ? `<button class="btn primary" data-open="free">Open free pack</button>` : "")
+      + (short <= 0 ? `<button class="btn ${free ? "" : "primary"}" data-open="buy">${again ? "Open 1" : "Buy this pack"} · ${coinIco}${num(p.price)}</button><button class="btn" data-open="ten" ${packs.coins < p.price * 10 ? "disabled" : ""}>Open 10${again ? "" : " packs"} · ${coinIco}${num(p.price * 10)}</button>`
+        : free ? "" : `<p class="note pshort">${num(short)} more coin${short === 1 ? "" : "s"} for ${again ? "another" : "this pack"}.${packs.free ? "" : ` Your next free one is in ${packWait()}.`}</p>`);
   };
+  const oddsHtml = () => { const o = sel().odds; return TIERS.filter(([k]) => o[k] > 0).map(([k, n]) => `<li class="t-${k}"><i></i>${n}<span>${o[k] < 1 ? `1 in ${num(Math.round(100 / o[k]))}` : `${o[k]}% chance`}</span></li>`).join(""); };
+  const pickHtml = () => `<div class="ppick" role="group" aria-label="Choose a pack">${packs.packs.map(p => `<button type="button" class="k-${p.id}" data-kind="${p.id}" aria-pressed="${p.id === kind}"><img alt="" data-thumb="${p.id}"><b>${KINDS[p.id][0].replace(" pack", "")}</b><span>${p.id === "red" && packs.free ? "Free" : `${coinIco}${p.price}`}</span></button>`).join("")}</div>`;
+  async function paintThumbs() { try { art3d = art3d || await import("./pack3d.js"); for (const p of packs.packs) { const u = await art3d.packThumb(p.id); document.querySelectorAll(`[data-thumb="${p.id}"]`).forEach(i => { i.src = u; }); } } catch (e) {} }
+  // Choosing a pack: the big one spins round and comes back in its new colours
+  function choose(k) {
+    if (k === kind) return; kind = k; snd.lift();
+    $("packBox").querySelectorAll("[data-kind]").forEach(b => b.setAttribute("aria-pressed", b.dataset.kind === k));
+    $("packName").textContent = KINDS[k][0]; $("packSays").textContent = KINDS[k][1]; $("packActs").innerHTML = packBtns(false); $("packOdds").innerHTML = oddsHtml();
+    const p = idle, g = window.gsap; if (!p) { startIdle(); return; }
+    if (!g || calm()) { p.wear(k); return; }
+    g.killTweensOf(p.s); g.to(p.s, { ry: Math.PI / 2, duration: .16, ease: "power2.in", onComplete: async () => { await p.wear(k); if (idle !== p) return; g.fromTo(p.s, { ry: -Math.PI / 2 }, { ry: 0, duration: .5, ease: "back.out(1.5)" }); } });
+  }
   const head = () => `${packX}<h2>Film packs</h2><p class="pcoins">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>
     <div class="pseg" role="group" aria-label="Film packs">${[["packs", "Packs"], ["cards", "Collection"], ["market", "Market"]].map(([k, n]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${n}${k === "market" && packs.news ? `<i class="pdot">${packs.news}</i>` : ""}</button>`).join("")}</div>`;
   const stopIdle = () => { if (idle) { idle.stop(); idle = null; } };
@@ -56,14 +71,14 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     try {
       art3d = art3d || await import("./pack3d.js");
       if (!cv.isConnected) return;
-      const p = await art3d.makePack(cv);
+      const p = await art3d.makePack(cv, getMe() ? kind : "red");
       if (p && !cv.isConnected) { p.stop(); return; }
       if (p) { idle = p; p.s.height = 236; if (calm()) p.s.float = 0; cv.parentNode.classList.add("on"); return; }
     } catch (e) {}
     flatPack(cv);
   }
   async function flatPack(cv) {
-    try { const a = await art3d.packArt(), c = document.createElement("canvas"); c.width = 512; c.height = 788; c.getContext("2d").drawImage(a.colour, 0, 0, 512, 788); c.className = "pflat"; cv.replaceWith(c); } catch (e) {}
+    try { const a = await art3d.packArt(getMe() ? kind : "red"), c = document.createElement("canvas"); c.width = 512; c.height = 788; c.getContext("2d").drawImage(a.colour, 0, 0, 512, 788); c.className = "pflat"; cv.replaceWith(c); } catch (e) {}
   }
   function render() {
     const box = $("packBox"); stopIdle(); cards.clear();
@@ -72,11 +87,11 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
       startIdle(); return;
     }
     if (tab === "packs") {
-      box.innerHTML = `${head()}<div class="pstage"><canvas id="packCv" aria-hidden="true"></canvas></div><div class="pacts">${packBtns(false)}</div>
+      box.innerHTML = `${head()}<div class="pstage"><canvas id="packCv" aria-hidden="true"></canvas></div><div class="psay" aria-live="polite"><b id="packName">${KINDS[kind][0]}</b><span id="packSays">${KINDS[kind][1]}</span></div>${pickHtml()}<div class="pacts" id="packActs">${packBtns(false)}</div>
         <p class="note pearn">You earn 1 coin for every film you name in a normal round or the daily challenge. Games with friends don't earn coins.</p>
-        <details class="podds"><summary>What's in a pack?</summary><p>One film, from every film in the game. The higher it's rated and the better known it is, the rarer the card. Less known films are always Bronze. The four Mythics are hand picked and almost impossible to find. Keep your doubles, or sell and swap them on the market.</p>
-          <ul>${TIERS.map(([k, n]) => `<li class="t-${k}"><i></i>${n}<span>${packs.odds[k] < 1 ? `1 in ${num(Math.round(100 / packs.odds[k]))}` : `${packs.odds[k]}% chance`}</span></li>`).join("")}</ul></details>`;
-      startIdle();
+        <details class="podds"><summary>What are my chances?</summary><p>Every pack has one film, from every film in the game. The higher it's rated and the better known it is, the rarer the card. Less known films are always Bronze. The four Mythics are hand picked and almost impossible to find. Keep your doubles, or sell and swap them on the market.</p>
+          <ul id="packOdds">${oddsHtml()}</ul></details>`;
+      startIdle(); paintThumbs();
     } else if (tab === "cards") renderCards(); else if (mk.view === "mine") renderMine(); else renderMarket();
   }
   const search = (id, v, ph) => `<input type="search" class="psearch" id="${id}" value="${esc(v)}" placeholder="${ph}" aria-label="${ph}" autocomplete="off" spellcheck="false">`;
@@ -252,7 +267,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     })(last);
     const rnd = (a, b) => a + Math.random() * (b - a), any = l => l[Math.floor(Math.random() * l.length)];
     return {
-      tear(px, py, dir, colors, n) { for (let i = 0; i < n; i++) { const t = rnd(.25, .7); add({ x: px, y: py + rnd(-4, 4), vx: dir * rnd(-1, 6), vy: rnd(-7, -1), g: .22, life: t, max: t, size: rnd(1, 2.8), color: any(colors) }); } if (Math.random() < .5) add({ kind: "foil", x: px, y: py, vx: rnd(-2, 3) * dir, vy: rnd(-5, -2), g: .16, life: 1.3, max: 1.3, size: rnd(4, 9), color: any(["#c3122b", "#e9b95a", "#8d0f20", "#d9d5d2"]), r: rnd(0, 6), vr: rnd(-.2, .2) }); },
+      tear(px, py, dir, colors, n, foil) { for (let i = 0; i < n; i++) { const t = rnd(.25, .7); add({ x: px, y: py + rnd(-4, 4), vx: dir * rnd(-1, 6), vy: rnd(-7, -1), g: .22, life: t, max: t, size: rnd(1, 2.8), color: any(colors) }); } if (Math.random() < .5) add({ kind: "foil", x: px, y: py, vx: rnd(-2, 3) * dir, vy: rnd(-5, -2), g: .16, life: 1.3, max: 1.3, size: rnd(4, 9), color: any(foil), r: rnd(0, 6), vr: rnd(-.2, .2) }); },
       burst(px, py, colors, n, v = 11, kind = "spark") { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, s = v * rnd(.25, 1), t = rnd(.5, 1.3); add({ kind, x: px, y: py, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: kind === "spark" ? .07 : .1, drag: .965, life: t, max: t, size: kind === "spark" ? rnd(1.5, 3.6) : rnd(6, 16), color: any(colors), r: rnd(0, 6), vr: rnd(-.15, .15) }); } },
       ring(px, py, color, to, size = 14, life = .8) { add({ kind: "ring", x: px, y: py, color, to, size, life, max: life, drag: 1 }); },
       flash(px, py, size) { add({ kind: "flash", x: px, y: py, size, life: .28, max: .28 }); },
@@ -265,13 +280,13 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   const SPARK = { bronze: ["#ffb877", "#d08c56", "#fff"], silver: ["#fff", "#cfe2ff", "#aeb9c9"], gold: ["#ffe08a", "#f0c04c", "#fff"], legend: ["#ffb35e", "#ff7a4a", "#ffe9a8", "#fff"], mythic: ["#ff9ad5", "#c79bff", "#7fd6ff", "#9dffd9", "#ffe59a"] };
   let show = null; // the opening that's on screen
   function endShow() { if (!show) return; const s = show; show = null; s.off = true; snd.cut(.45); duck(false); s.kill.forEach(f => { try { f(); } catch (e) {} }); $("packShow").classList.add("hide"); $("packShow").innerHTML = ""; }
-  async function openPack(kind) { // free, buy or ten
-    const free = kind === "free", ten = kind === "ten";
+  async function openPack(how) { // free, buy or ten
+    const free = how === "free", ten = how === "ten", type = free ? "red" : kind;
     stopIdle(); endShow();
     const run = show = { off: false, kill: [], skip: false }, el = $("packShow"), g = window.gsap, quiet = calm() || !g;
     const RANK = ["bronze", "silver", "gold", "legend", "mythic"], best = l => l.slice().sort((a, b) => RANK.indexOf(b.card.tier) - RANK.indexOf(a.card.tier) || (b.card.rating || 0) - (a.card.rating || 0));
     // ten packs open as one: the best card gets the show, then all ten are laid out
-    const get = () => ten ? rpc("open_ten_packs").then(r => { const all = best(r.cards); return { ...all[0], coins: r.coins, all }; }) : rpc("open_pack", { p_free: free });
+    const get = () => ten ? rpc("open_ten_packs", { p_kind: type }).then(r => { const all = best(r.cards); return { ...all[0], coins: r.coins, all }; }) : rpc("open_pack", { p_free: free, p_kind: type });
     const fail = async e => { if (run.off) return; toast(isNetErr(e) ? "You lost connection. If you were charged, your cards will be in your collection." : e.message); endShow(); await loadPacks(); if (!$("packOv").classList.contains("hide")) render(); };
     const got = r => { packs.coins = r.coins; if (free) packs.free = false; (r.all || [r]).forEach(x => { if (!x.dup) packs.owned[x.card.tier] = (packs.owned[x.card.tier] || 0) + 1; if (r.all && x.card.poster) new Image().src = TM + "w185" + x.card.poster; }); renderPacksBtn(); if (r.card.poster) { r.img = new Image(); r.img.src = TM + "w500" + r.card.poster; } return r; };
     if (!free) snd.spend(); duck(true);
@@ -279,7 +294,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
       <div class="sbar"><button class="xbtn" id="shX" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div><button type="button" class="sgo hide" id="shRip">${matchMedia("(hover: hover)").matches ? "Click" : "Tap"} the pack to open ${ten ? "all 10" : "it"}</button><button type="button" class="btn sskip hide" id="shSkip">Skip</button><div class="sres hide" id="shRes"></div>`;
     $("shX").onclick = () => { sfx.close(); endShow(); render(); };
     let pack = null, back = "";
-    if (!quiet) try { art3d = art3d || await import("./pack3d.js"); [pack, back] = await Promise.all([art3d.makePack($("shGl")), art3d.cardBack()]); } catch (e) { pack = null; }
+    if (!quiet) try { art3d = art3d || await import("./pack3d.js"); [pack, back] = await Promise.all([art3d.makePack($("shGl"), type), art3d.cardBack()]); } catch (e) { pack = null; }
     if (run.off) { if (pack) pack.stop(); return; }
     if (!pack) { try { const r = got(await get()); if (!run.off) (r.all ? tenResult : result)(run, r); } catch (e) { fail(e); } return; }
     run.kill.push(() => pack.stop());
@@ -303,7 +318,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     const setTear = v => {
       if (v <= s.tear) return; const step = v - s.tear; s.tear = v; s.glowA = .35 + v * .85;
       if (v - lastTick > .028) { lastTick = v; snd.rip(v, Math.min(1, step * 14)); buzz(7); }
-      fx.tear(s.dir > 0 ? leftX() + wide() * v : leftX() + wide() * (1 - v), tearY(), s.dir, cols, 3);
+      fx.tear(s.dir > 0 ? leftX() + wide() * v : leftX() + wide() * (1 - v), tearY(), s.dir, cols, 3, KINDS[type][2]);
     };
     let opened = () => {};
     const skip = () => { if (run.skip) return; run.skip = true; snd.cut(); $("shSkip").classList.add("hide"); opened(); if (run.jump) run.jump(); };
@@ -458,6 +473,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (on("close")) { sfx.close(); closeAll(); }
     else if (m = on("open")) { m.disabled = true; openPack(m.dataset.open); }
     else if (t.closest(".pstage") && $("packCv")) { const b = box.querySelector("[data-open]:not(:disabled)"); if (b) b.click(); }
+    else if (m = on("kind")) choose(m.dataset.kind);
     else if (m = on("tab")) { snd.tab(); tab = m.dataset.tab; if (tab === "market") mk.view = packs.news ? "mine" : "browse"; render(); box.scrollTop = 0; }
     else if (m = on("mview")) { snd.tab(); tab = "market"; mk.view = m.dataset.mview; render(); }
     else if (m = on("tier")) { snd.tab(); tier = m.dataset.tier || null; m.parentNode.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === m)); loadCards(0); }

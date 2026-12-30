@@ -3,7 +3,14 @@
 const W = 1.3, H = 2, TEAR = .875;
 
 /* ---------- the artwork ---------- */
-let artCache = null;
+const artCache = new Map(); // the last two, as each is a few megabytes
+// red, green and blue are velvet with metal line work. Gold is metal all over, with dark line work.
+const LOOK = {
+  red: { top: "#7d0b1c", mid: "#c3122b", low: "#4d0612", ray: "rgba(233,185,90,.75)", dim: "rgba(40,0,8,.38)", disc: "#2a0309", plate: "#17070a", trim: "#e9b95a", light: "#ffe3a0", dark: "#b97e26", foot: "rgba(255,226,170,.85)", name: "FILM PACK", small: "ONE FILM CARD INSIDE" },
+  green: { top: "#04502f", mid: "#0a9a58", low: "#023220", ray: "rgba(240,200,104,.75)", dim: "rgba(0,28,14,.4)", disc: "#02251a", plate: "#04130d", trim: "#f0c868", light: "#ffe9ae", dark: "#b98a2c", foot: "rgba(255,236,190,.88)", name: "PREMIUM PACK", small: "BETTER ODDS INSIDE" },
+  blue: { top: "#10226f", mid: "#2349d6", low: "#0a1346", ray: "rgba(222,231,248,.75)", dim: "rgba(3,8,44,.42)", disc: "#070f38", plate: "#070b20", trim: "#dbe5f8", light: "#ffffff", dark: "#8fa3c9", foot: "rgba(232,239,255,.9)", name: "ROYAL PACK", small: "SILVER OR BETTER INSIDE" },
+  gold: { metal: 1, top: "#b9751a", mid: "#eeb040", low: "#8a500c", ray: "rgba(255,222,140,.85)", dim: "rgba(110,58,4,.42)", disc: "#1c1005", plate: "#1a0f05", trim: "#4a2a06", light: "#fff0bd", dark: "#cf9327", foot: "rgba(62,34,4,.95)", name: "GOLD PACK", small: "LEGEND OR BETTER INSIDE" },
+};
 const star = (x, cx, cy, r, light, dark) => {
   for (let i = 0; i < 10; i++) {
     const a = -Math.PI / 2 + i * Math.PI / 5, b = a + Math.PI / 5, ra = i % 2 ? r * .4 : r, rb = i % 2 ? r : r * .4;
@@ -22,48 +29,56 @@ const deco = (x, l, t, r, b, s) => {
 const spaced = (x, s, cx, y, gap) => { const w = [...s].map(c => x.measureText(c).width), tot = w.reduce((a, b) => a + b, 0) + gap * (s.length - 1); let p = cx - tot / 2; x.textAlign = "left"; [...s].forEach((c, i) => { x.fillText(c, p, y); p += w[i] + gap; }); };
 const mk = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")]; };
 
-export async function packArt() {
-  if (artCache) return artCache;
+export async function packArt(kind = "red") {
+  if (artCache.has(kind)) return artCache.get(kind);
+  const L = LOOK[kind], base = L.metal ? "#fff" : "#000", line = L.metal ? "#222" : "#fff";
   try { await Promise.all([document.fonts.load('60px "Italiana"'), document.fonts.load('60px "Bebas Neue"')]); } catch (e) {}
-  const w = 1024, h = 1576, [c, x] = mk(w, h), [m, y] = mk(w, h), cx = w / 2, cy = 690, gold = "#e9b95a";
-  // colour: deep velvet red
-  const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#7d0b1c"); g.addColorStop(.42, "#c3122b"); g.addColorStop(1, "#4d0612"); x.fillStyle = g; x.fillRect(0, 0, w, h);
-  y.fillStyle = "#000"; y.fillRect(0, 0, w, h);
+  const w = 1024, h = 1576, [c, x] = mk(w, h), [m, y] = mk(w, h), cx = w / 2, cy = 690;
+  // the main colour
+  const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, L.top); g.addColorStop(.42, L.mid); g.addColorStop(1, L.low); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  y.fillStyle = base; y.fillRect(0, 0, w, h);
   // both canvases get the gold work, the second one says where the foil is
-  const both = f => { f(x, gold); f(y, "#fff"); };
+  const both = f => { f(x, L.trim); f(y, line); }, shiny = f => { f(x, L.metal ? L.mid : L.trim); f(y, "#fff"); }; // shiny: on the dark star and name plate
   // a sunburst from behind the star
   for (let i = 0; i < 48; i++) {
     const a = i / 48 * Math.PI * 2, d = Math.PI / 48 * (i % 2 ? .22 : .5), R = 1300;
     x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a - d) * R, cy + Math.sin(a - d) * R); x.lineTo(cx + Math.cos(a + d) * R, cy + Math.sin(a + d) * R); x.closePath();
-    x.fillStyle = i % 2 ? "rgba(233,185,90,.75)" : "rgba(40,0,8,.38)"; x.fill();
-    if (i % 2) { y.beginPath(); y.moveTo(cx, cy); y.lineTo(cx + Math.cos(a - d) * R, cy + Math.sin(a - d) * R); y.lineTo(cx + Math.cos(a + d) * R, cy + Math.sin(a + d) * R); y.closePath(); y.fillStyle = "#bbb"; y.fill(); }
+    x.fillStyle = i % 2 ? L.ray : L.dim; x.fill();
+    if (i % 2 && !L.metal) { y.beginPath(); y.moveTo(cx, cy); y.lineTo(cx + Math.cos(a - d) * R, cy + Math.sin(a - d) * R); y.lineTo(cx + Math.cos(a + d) * R, cy + Math.sin(a + d) * R); y.closePath(); y.fillStyle = "#bbb"; y.fill(); }
   }
-  // plain red outside the frame
-  [[x, g], [y, "#000"]].forEach(([k, f]) => { k.save(); k.beginPath(); k.rect(0, 0, w, h); deco2(k); k.fillStyle = f; k.fill("evenodd"); k.restore(); });
+  // plain outside the frame
+  [[x, g], [y, base]].forEach(([k, f]) => { k.save(); k.beginPath(); k.rect(0, 0, w, h); deco2(k); k.fillStyle = f; k.fill("evenodd"); k.restore(); });
   function deco2(k) { const s = 26, l = 70, t = 268, r = w - 70, b = 1408;
     k.moveTo(l + 2 * s, t); k.lineTo(r - 2 * s, t); k.lineTo(r - 2 * s, t + s); k.lineTo(r - s, t + s); k.lineTo(r - s, t + 2 * s); k.lineTo(r, t + 2 * s); k.lineTo(r, b - 2 * s); k.lineTo(r - s, b - 2 * s); k.lineTo(r - s, b - s); k.lineTo(r - 2 * s, b - s); k.lineTo(r - 2 * s, b);
     k.lineTo(l + 2 * s, b); k.lineTo(l + 2 * s, b - s); k.lineTo(l + s, b - s); k.lineTo(l + s, b - 2 * s); k.lineTo(l, b - 2 * s); k.lineTo(l, t + 2 * s); k.lineTo(l + s, t + 2 * s); k.lineTo(l + s, t + s); k.lineTo(l + 2 * s, t + s); k.closePath(); }
   both((k, f) => { k.strokeStyle = f; k.lineWidth = 9; deco(k, 70, 268, w - 70, 1408, 26); k.stroke(); k.lineWidth = 3; deco(k, 88, 286, w - 88, 1390, 26); k.stroke(); });
   // the star
-  x.save(); x.shadowColor = "rgba(20,0,4,.8)"; x.shadowBlur = 50; x.shadowOffsetY = 16; x.beginPath(); x.arc(cx, cy, 250, 0, 7); x.fillStyle = "#2a0309"; x.fill(); x.restore();
+  x.save(); x.shadowColor = "rgba(20,0,4,.8)"; x.shadowBlur = 50; x.shadowOffsetY = 16; x.beginPath(); x.arc(cx, cy, 250, 0, 7); x.fillStyle = L.disc; x.fill(); x.restore();
   y.beginPath(); y.arc(cx, cy, 250, 0, 7); y.fillStyle = "#000"; y.fill();
-  both((k, f) => { k.strokeStyle = f; k.lineWidth = 10; k.beginPath(); k.arc(cx, cy, 250, 0, 7); k.stroke(); k.lineWidth = 3; k.beginPath(); k.arc(cx, cy, 266, 0, 7); k.stroke();
+  shiny((k, f) => { k.strokeStyle = f; k.lineWidth = 10; k.beginPath(); k.arc(cx, cy, 250, 0, 7); k.stroke(); k.lineWidth = 3; k.beginPath(); k.arc(cx, cy, 266, 0, 7); k.stroke();
     k.fillStyle = f; for (let i = 0; i < 36; i++) { const a = i / 36 * Math.PI * 2; k.beginPath(); k.arc(cx + Math.cos(a) * 232, cy + Math.sin(a) * 232, 5.5, 0, 7); k.fill(); } });
-  star(x, cx, cy + 10, 206, "#ffe3a0", "#b97e26"); star(y, cx, cy + 10, 206, "#fff", "#ddd");
+  star(x, cx, cy + 10, 206, L.light, L.dark); star(y, cx, cy + 10, 206, "#fff", "#ddd");
   // name plate
   const py = 1010;
-  x.save(); x.shadowColor = "rgba(10,0,2,.9)"; x.shadowBlur = 40; x.shadowOffsetY = 12; x.fillStyle = "#17070a"; deco(x, 120, py, w - 120, py + 214, 16); x.fill(); x.restore();
+  x.save(); x.shadowColor = "rgba(10,0,2,.9)"; x.shadowBlur = 40; x.shadowOffsetY = 12; x.fillStyle = L.plate; deco(x, 120, py, w - 120, py + 214, 16); x.fill(); x.restore();
   y.fillStyle = "#000"; deco(y, 120, py, w - 120, py + 214, 16); y.fill();
-  both((k, f) => { k.strokeStyle = f; k.lineWidth = 7; deco(k, 120, py, w - 120, py + 214, 16); k.stroke(); k.fillStyle = f; k.textBaseline = "middle"; k.font = '400 158px Italiana, Georgia, serif'; spaced(k, "FIDELIO", cx, py + 114, 12); });
-  both((k, f) => { k.fillStyle = f; k.textBaseline = "middle"; k.font = '400 74px "Bebas Neue", Impact, sans-serif'; spaced(k, "FILM PACK", cx, 1300, 16);
-    k.fillRect(cx - 330, 1296, 120, 5); k.fillRect(cx + 210, 1296, 120, 5); });
+  shiny((k, f) => { k.strokeStyle = f; k.lineWidth = 7; deco(k, 120, py, w - 120, py + 214, 16); k.stroke(); k.fillStyle = f; k.textBaseline = "middle"; k.font = '400 158px Italiana, Georgia, serif'; spaced(k, "FIDELIO", cx, py + 114, 12); });
+  both((k, f) => { k.fillStyle = f; k.textBaseline = "middle"; k.font = '400 74px "Bebas Neue", Impact, sans-serif'; spaced(k, L.name, cx, 1300, 16); const e = k.measureText(L.name).width / 2 + L.name.length * 8 + 22, n = Math.min(120, 400 - e);
+    if (n > 20) { k.fillRect(cx - e - n, 1296, n, 5); k.fillRect(cx + e, 1296, n, 5); } });
   // film strip along the tear line, and small print at the foot
-  x.fillStyle = "#14070a"; x.fillRect(0, 128, w, 64); y.fillStyle = "#000"; y.fillRect(0, 128, w, 64);
-  both((k, f) => { k.fillStyle = f; for (let i = 0; i < 24; i++) { k.beginPath(); k.roundRect ? k.roundRect(i * 43 + 9, 145, 25, 30, 6) : k.rect(i * 43 + 9, 145, 25, 30); k.fill(); } k.fillRect(0, 121, w, 5); k.fillRect(0, 194, w, 5); });
-  x.fillStyle = "rgba(255,226,170,.85)"; x.textBaseline = "middle"; x.font = '400 34px "Bebas Neue", Impact, sans-serif'; spaced(x, "ONE FILM CARD INSIDE", cx, 1452, 7);
+  x.fillStyle = L.plate; x.fillRect(0, 128, w, 64); y.fillStyle = "#000"; y.fillRect(0, 128, w, 64);
+  shiny((k, f) => { k.fillStyle = f; for (let i = 0; i < 24; i++) { k.beginPath(); k.roundRect ? k.roundRect(i * 43 + 9, 145, 25, 30, 6) : k.rect(i * 43 + 9, 145, 25, 30); k.fill(); } k.fillRect(0, 121, w, 5); k.fillRect(0, 194, w, 5); });
+  x.fillStyle = L.foot; x.textBaseline = "middle"; x.font = '400 34px "Bebas Neue", Impact, sans-serif'; spaced(x, L.small, cx, 1452, 7);
   // tear marks
-  x.strokeStyle = "rgba(255,240,210,.55)"; x.lineWidth = 3; x.setLineDash([14, 10]); x.beginPath(); x.moveTo(0, 212); x.lineTo(w, 212); x.stroke();
-  return artCache = { colour: c, mask: m };
+  x.strokeStyle = L.metal ? "rgba(70,38,4,.7)" : "rgba(255,240,210,.55)"; x.lineWidth = 3; x.setLineDash([14, 10]); x.beginPath(); x.moveTo(0, 212); x.lineTo(w, 212); x.stroke();
+  const art = { colour: c, mask: m }; artCache.set(kind, art); if (artCache.size > 2) artCache.delete(artCache.keys().next().value);
+  return art;
+}
+// A small flat picture of each pack, for choosing between them
+const thumbs = {};
+export async function packThumb(kind) {
+  if (!thumbs[kind]) { const a = await packArt(kind), [c, x] = mk(150, 231); x.imageSmoothingQuality = "high"; x.drawImage(a.colour, 0, 0, 150, 231); const s = x.createLinearGradient(0, 0, 150, 60); s.addColorStop(.1, "rgba(255,255,255,0)"); s.addColorStop(.3, "rgba(255,255,255,.34)"); s.addColorStop(.5, "rgba(255,255,255,0)"); x.fillStyle = s; x.fillRect(0, 0, 150, 231); thumbs[kind] = c.toDataURL("image/jpeg", .85); }
+  return thumbs[kind];
 }
 let backCache = null;
 // The back of a card
@@ -162,10 +177,10 @@ void main(){ float x=(q.x-.5)*2.8, y=q.y*2.3; float o=x/(1.+y*.75); float l=-.62
   float a=o*9.; float ray=.45+.55*n1(a*2.+t*.7)*n1(a*3.7-t*.5+9.)*1.9;
   float f=inside*ray*exp(-y*1.7)*(1.-smoothstep(1.4,2.3,y)); gl_FragColor=vec4((glow+vec3(.25))*f*glowA*.85,0.); }`;
 
-export async function makePack(canvas) {
+export async function makePack(canvas, kind = "red") {
   const gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "high-performance" });
   if (!gl) return null;
-  const art = await packArt();
+  const art = await packArt(kind);
   const prog = (vs, fs) => {
     const p = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
@@ -182,10 +197,12 @@ export async function makePack(canvas) {
   };
   const body = grid(72, 60), strip = grid(110, 10), quad = grid(1, 1);
   const aniso = gl.getExtension("EXT_texture_filter_anisotropic");
+  const used = [];
   const tex = (src, unit) => {
+    if (used[unit]) gl.deleteTexture(used[unit]);
     // a power of two copy, so it stays sharp when small
     const [p, x] = mk(1024, 2048); x.drawImage(src, 0, 0, 1024, 2048);
-    const tx = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, p); gl.generateMipmap(gl.TEXTURE_2D);
+    const tx = used[unit] = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, p); gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
   };
@@ -219,7 +236,7 @@ export async function makePack(canvas) {
     }
   }
   raf = requestAnimationFrame(frame);
-  return { s, stop() { dead = true; cancelAnimationFrame(raf); const x = gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); } };
+  return { s, async wear(k) { const a = await packArt(k); if (!dead) { tex(a.colour, 0); tex(a.mask, 1); } }, stop() { dead = true; cancelAnimationFrame(raf); const x = gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); } };
 }
 
 /* ---------- old film leader, for Mythic cards ---------- */
