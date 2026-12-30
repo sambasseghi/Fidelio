@@ -2,13 +2,13 @@
 -- Coins are earned in solo rounds and the daily challenge, 1 per film named. Custom games never
 -- touch the games table, so they never pay. Coins can't be bought. Everything is decided here,
 -- never in the browser.
--- The four packs: price, and the chance in 100 of each kind of card. Royal never gives Bronze, Gold is always Legend or Mythic.
+-- The four packs: price, and the chance in 100 of each kind of card. Royal is always Silver or better, Gold is always Gold or better.
 create or replace function public.fid_packs() returns json language sql immutable as $$
   select json_build_array(
-    json_build_object('id', 'red', 'price', 25, 'odds', json_build_object('mythic', 0.005, 'legend', 4, 'gold', 13, 'silver', 33, 'bronze', 50)),
-    json_build_object('id', 'green', 'price', 50, 'odds', json_build_object('mythic', 0.01, 'legend', 8, 'gold', 20, 'silver', 42, 'bronze', 30)),
-    json_build_object('id', 'blue', 'price', 100, 'odds', json_build_object('mythic', 0.025, 'legend', 16, 'gold', 29, 'silver', 55, 'bronze', 0)),
-    json_build_object('id', 'gold', 'price', 250, 'odds', json_build_object('mythic', 0.2, 'legend', 99.8, 'gold', 0, 'silver', 0, 'bronze', 0)))
+    json_build_object('id', 'red', 'price', 25, 'odds', json_build_object('mythic', 0.005, 'legend', 1.5, 'gold', 10.5, 'silver', 33, 'bronze', 55)),
+    json_build_object('id', 'green', 'price', 50, 'odds', json_build_object('mythic', 0.01, 'legend', 3, 'gold', 17, 'silver', 42, 'bronze', 38)),
+    json_build_object('id', 'blue', 'price', 100, 'odds', json_build_object('mythic', 0.025, 'legend', 7, 'gold', 31, 'silver', 62, 'bronze', 0)),
+    json_build_object('id', 'gold', 'price', 250, 'odds', json_build_object('mythic', 0.2, 'legend', 20, 'gold', 80, 'silver', 0, 'bronze', 0)))
 $$;
 create or replace function public.fid_pack(p_kind text) returns json language plpgsql immutable as $$
 declare r json;
@@ -26,13 +26,14 @@ create or replace function public.fid_pack_price() returns int language sql immu
 create or replace function public.fid_card_tier(p_id bigint, p_rating numeric, p_votes int, p_poster text) returns text
 language sql immutable as $$
   select case when p_id in (345, 157336, 8363, 1018) then 'mythic'
-    when p_rating is null or p_votes is null or p_votes < 1000 then 'bronze'
+    when p_rating is null or p_votes is null or p_votes < 200 then 'bronze'
     when p_rating >= 7.9 and p_votes >= 8000 then 'legend'
-    when p_rating >= 7.2 and p_votes >= 3000 then 'gold'
+    when p_rating >= 7 and p_votes >= 1000 then 'gold'
     when p_rating >= 6.4 then 'silver'
     else 'bronze' end
 $$;
-create index if not exists films_card_tier2 on public.films (public.fid_card_tier(id, rating::numeric, votes, poster)) where votes >= 1000;
+drop index if exists public.films_card_tier2; -- must be rebuilt whenever the rule above changes
+create index if not exists films_card_tier3 on public.films (public.fid_card_tier(id, rating::numeric, votes, poster));
 
 create table if not exists public.wallets (
   user_id uuid primary key references auth.users(id) on delete cascade,
@@ -109,7 +110,7 @@ begin
     'free', w.free_day is distinct from public.fid_today(),
     'next_free', extract(epoch from ((public.fid_today() + 1)::timestamp at time zone 'Europe/London') - now())::int,
     'news', (select count(*) from market_news where user_id = u and not seen),
-    'odds', json_build_object('bronze', 50, 'silver', 33, 'gold', 13, 'legend', 4, 'mythic', 0.005),
+    'odds', public.fid_packs()->0->'odds',
     'totals', (select json_object_agg(tier, n) from (select tier, count(*) n from film_groups group by 1) x),
     'owned', (select coalesce(json_object_agg(t, n), '{}'::json) from (
                  select coalesce(public.fid_card_tier(f.id, f.rating::numeric, f.votes, f.poster), 'bronze') t, count(*) n
@@ -125,10 +126,12 @@ language plpgsql security definer set search_path = public as $$
 declare x double precision := random() * 100; m float8 := (p_odds->>'mythic')::float8; l float8 := (p_odds->>'legend')::float8; g float8 := (p_odds->>'gold')::float8; b float8 := (p_odds->>'bronze')::float8;
   t text; fid bigint; n int;
 begin
-  -- Mythic's sliver comes out of Legend's share. Bronze is checked last, so a pack without it can never give one
-  t := case when x < m then 'mythic' when x < l or l + m >= 100 then 'legend' when x < l + g then 'gold' when x < 100 - b or b = 0 then 'silver' else 'bronze' end;
-  -- half the Bronze cards are well known films, or nearly all of them would be ones few people have heard of
-  if t = 'bronze' and random() < .5 then select id into fid from films where coalesce(votes, 0) < 1000 and id not in (345, 157336, 8363, 1018) order by random() limit 1; end if;
+  -- Mythic's sliver comes out of Legend's share. A pack without Bronze or Silver can never fall through to one
+  t := case when x < m then 'mythic' when x < l then 'legend' when x < l + g or l + g >= 100 then 'gold' when x < 100 - b or b = 0 then 'silver' else 'bronze' end;
+  -- half the Bronze cards and three in four Silvers are well known films, or nearly all of them would be ones few people have heard of
+  if random() < (case t when 'bronze' then .5 when 'silver' then .25 else 0 end) then
+    select id into fid from films where coalesce(votes, 0) < 1000 and public.fid_card_tier(id, rating::numeric, votes, poster) = t order by random() limit 1;
+  end if;
   if fid is null then select id into fid from films where votes >= 1000 and public.fid_card_tier(id, rating::numeric, votes, poster) = t order by random() limit 1; end if;
   if fid is null then raise exception 'Packs aren''t ready yet. Try again soon.'; end if;
   insert into film_cards (user_id, film_id) values (p_user, fid) on conflict (user_id, film_id) do update set copies = film_cards.copies + 1

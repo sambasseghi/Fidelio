@@ -9,7 +9,7 @@ const LOOK = {
   red: { top: "#7d0b1c", mid: "#c3122b", low: "#4d0612", ray: "rgba(233,185,90,.75)", dim: "rgba(40,0,8,.38)", disc: "#2a0309", plate: "#17070a", trim: "#e9b95a", light: "#ffe3a0", dark: "#b97e26", foot: "rgba(255,226,170,.85)", name: "FILM PACK", small: "ONE FILM CARD INSIDE" },
   green: { top: "#04502f", mid: "#0a9a58", low: "#023220", ray: "rgba(240,200,104,.75)", dim: "rgba(0,28,14,.4)", disc: "#02251a", plate: "#04130d", trim: "#f0c868", light: "#ffe9ae", dark: "#b98a2c", foot: "rgba(255,236,190,.88)", name: "PREMIUM PACK", small: "BETTER ODDS INSIDE" },
   blue: { top: "#10226f", mid: "#2349d6", low: "#0a1346", ray: "rgba(240,200,104,.75)", dim: "rgba(3,8,44,.42)", disc: "#070f38", plate: "#070b20", trim: "#f0c868", light: "#ffe9ae", dark: "#b98a2c", foot: "rgba(255,236,190,.88)", name: "ROYAL PACK", small: "SILVER OR BETTER INSIDE" },
-  gold: { metal: 1, top: "#b9751a", mid: "#eeb040", low: "#8a500c", ray: "rgba(255,222,140,.85)", dim: "rgba(110,58,4,.42)", disc: "#1c1005", plate: "#1a0f05", trim: "#4a2a06", light: "#fff0bd", dark: "#cf9327", foot: "rgba(62,34,4,.95)", name: "GOLD PACK", small: "LEGEND OR BETTER INSIDE" },
+  gold: { metal: 1, top: "#b9751a", mid: "#eeb040", low: "#8a500c", ray: "rgba(255,222,140,.85)", dim: "rgba(110,58,4,.42)", disc: "#1c1005", plate: "#1a0f05", trim: "#4a2a06", light: "#fff0bd", dark: "#cf9327", foot: "rgba(62,34,4,.95)", name: "GOLD PACK", small: "GOLD OR BETTER INSIDE" },
 };
 const star = (x, cx, cy, r, light, dark) => {
   for (let i = 0; i < 10; i++) {

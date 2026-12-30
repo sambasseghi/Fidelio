@@ -37,7 +37,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   const gotCoins = n => { if (packs) packs.coins = n; renderPacksBtn(); };
   const canBuy = n => !packs || n >= packs.price;
   // what each pack is called, its promise, and the colours of the bits that fly off
-  const KINDS = { red: ["Film pack", "One film card", ["#c3122b", "#e9b95a", "#8d0f20"]], green: ["Premium pack", "Increased odds", ["#0a9a58", "#f0c868", "#04502f"]], blue: ["Royal pack", "Silver or better, every time", ["#2349d6", "#f0c868", "#10226f"]], gold: ["Gold pack", "Guaranteed Legend", ["#f7cf62", "#d49a2a", "#fff0bd"]] };
+  const KINDS = { red: ["Film pack", "One film card", ["#c3122b", "#e9b95a", "#8d0f20"]], green: ["Premium pack", "Increased odds", ["#0a9a58", "#f0c868", "#04502f"]], blue: ["Royal pack", "Silver or better, every time", ["#2349d6", "#f0c868", "#10226f"]], gold: ["Gold pack", "Gold or better, every time", ["#f7cf62", "#d49a2a", "#fff0bd"]] };
   const sel = () => packs.packs.find(p => p.id === kind) || packs.packs[0];
   const checkFree = () => { if (packs && !packs.free && Date.now() > packs.freeAt) loadPacks(); };
 
@@ -89,7 +89,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (tab === "packs") {
       box.innerHTML = `${head()}<div class="pstage"><canvas id="packCv" aria-hidden="true"></canvas></div><div class="psay" aria-live="polite"><b id="packName">${KINDS[kind][0]}</b><span id="packSays">${KINDS[kind][1]}</span></div>${pickHtml()}<div class="pacts" id="packActs">${packBtns(false)}</div>
         <p class="note pearn">You earn 1 coin for every film you name in a normal round or the daily challenge. Games with friends don't earn coins.</p>
-        <details class="podds"><summary>What are my chances?</summary><p>Every pack has one film, from every film in the game. The higher it's rated and the better known it is, the rarer the card. Less known films are always Bronze. The four Mythics are hand picked and almost impossible to find. Keep your doubles, or sell and trade them on the market.</p>
+        <details class="podds"><summary>What are my chances?</summary><p>Every pack has one film, from every film in the game. The higher it's rated and the better known it is, the rarer the card. Films hardly anyone has rated are always Bronze. The four Mythics are hand picked and almost impossible to find. Keep your doubles, or sell and trade them on the market.</p>
           <ul id="packOdds">${oddsHtml()}</ul></details>`;
       startIdle(); paintThumbs();
     } else if (tab === "cards") renderCards(); else if (mk.view === "mine") renderMine(); else renderMarket();
