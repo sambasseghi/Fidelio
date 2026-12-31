@@ -113,15 +113,15 @@ create or replace function public.fid_theme() returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object('id', 'theme', 'key', t.key, 'name', t.name, 'blurb', t.blurb, 'price', case when rich then 200 else 75 end, 'until', extract(epoch from (o.until::timestamp at time zone 'Europe/London') - now())::int,
     'odds', json_build_object('mythic', case when t.key in ('scifi', 'comedy', 'nineties', 'mystery') then 0.015 else 0 end, 'legend', case when rich then 10 else 5 end, 'gold', case when rich then 90 else 27 end,
-      'silver', case when rich then 0 else 48 end, 'bronze', case when rich then 0 else 20 end, 'shiny', case when rich then 5 else 4 end, 'pool', t.key))
+      'silver', case when rich then 0 else 48 end, 'bronze', case when rich then 0 else 20 end, 'shiny', 1, 'pool', t.key))
   from public.fid_theme_on(public.fid_today()) o join pack_themes t on t.key = o.key cross join lateral (select t.key in ('oscars', 'noir') rich) z
 $$;
 create or replace function public.fid_packs() returns json language sql immutable as $$
   select json_build_array(
-    json_build_object('id', 'red', 'price', 25, 'odds', json_build_object('mythic', 0.005, 'legend', 1.5, 'gold', 10.5, 'silver', 33, 'bronze', 55, 'shiny', 2)),
-    json_build_object('id', 'green', 'price', 50, 'odds', json_build_object('mythic', 0.01, 'legend', 3, 'gold', 17, 'silver', 42, 'bronze', 38, 'shiny', 3)),
-    json_build_object('id', 'blue', 'price', 100, 'odds', json_build_object('mythic', 0.025, 'legend', 7, 'gold', 31, 'silver', 62, 'bronze', 0, 'shiny', 4)),
-    json_build_object('id', 'gold', 'price', 250, 'odds', json_build_object('mythic', 0.2, 'legend', 20, 'gold', 80, 'silver', 0, 'bronze', 0, 'shiny', 6)))
+    json_build_object('id', 'red', 'price', 25, 'odds', json_build_object('mythic', 0.005, 'legend', 1.5, 'gold', 10.5, 'silver', 33, 'bronze', 55, 'shiny', 1)),
+    json_build_object('id', 'green', 'price', 50, 'odds', json_build_object('mythic', 0.01, 'legend', 3, 'gold', 17, 'silver', 42, 'bronze', 38, 'shiny', 1)),
+    json_build_object('id', 'blue', 'price', 100, 'odds', json_build_object('mythic', 0.025, 'legend', 7, 'gold', 31, 'silver', 62, 'bronze', 0, 'shiny', 1)),
+    json_build_object('id', 'gold', 'price', 250, 'odds', json_build_object('mythic', 0.2, 'legend', 20, 'gold', 80, 'silver', 0, 'bronze', 0, 'shiny', 1)))
 $$;
 create or replace function public.fid_pack(p_kind text) returns json
 language plpgsql stable security definer set search_path = public as $$
@@ -172,7 +172,7 @@ begin
   if coalesce(cardinality(p_films), 0) <> 10 or cardinality(p_owners) is distinct from 10 then raise exception 'Pick 10 cards.'; end if;
   if exists (select 1 from unnest(p_films) x where public.fid_card_json(x)->>'tier' is distinct from p_tier) then raise exception 'One of those is a different rarity. Pick again.'; end if;
   for i in 1..10 loop perform public.fid_take_card(u, p_films[i], p_owners[i]); end loop;
-  r := public.fid_draw(u, json_build_object('mythic', 0, 'legend', case when up = 'legend' then 100 else 0 end, 'gold', case when up = 'gold' then 100 else 0 end, 'silver', 0, 'bronze', 0, 'shiny', 4));
+  r := public.fid_draw(u, json_build_object('mythic', 0, 'legend', case when up = 'legend' then 100 else 0 end, 'gold', case when up = 'gold' then 100 else 0 end, 'silver', 0, 'bronze', 0, 'shiny', 1));
   return (r::jsonb || jsonb_build_object('coins', coalesce((select coins from wallets where user_id = u), 0)))::json;
 end $$;
 
