@@ -25,7 +25,7 @@ $("login").onsubmit = async e => {
 $("out").onclick = async () => { await auth.signOut(); boot(); };
 
 /* tabs */
-const loaders = { overview: loadStats, reports: loadReports, players: () => { if (!$("players").innerHTML) loadPlayers(); } };
+const loaders = { overview: loadStats, reports: loadReports, players: () => { if (!$("players").innerHTML) loadPlayers(); }, log: () => loadLog(0) };
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-pressed", x === b));
   document.querySelectorAll("section").forEach(s => s.classList.toggle("hide", s.id !== "t-" + b.dataset.t));
@@ -49,6 +49,23 @@ async function loadStats() {
       ? `<button type="button" class="stat link-stat" data-go="${go}"><b>${Number(s[k]).toLocaleString()}</b><span>${l}</span><i>View →</i></button>`
       : `<div class="stat"><b>${Number(s[k]).toLocaleString()}</b><span>${l}</span></div>`).join("");
   } catch (e) { $("stats").innerHTML = `<p class="mute">${esc(e.message)}</p>`; }
+}
+
+/* log */
+const device = d => { if (!d) return "Not from the site"; const os = /iPhone/.test(d) ? "iPhone" : /iPad/.test(d) ? "iPad" : /Android/.test(d) ? "Android" : /Windows/.test(d) ? "Windows" : /Mac OS/.test(d) ? "Mac" : /Linux/.test(d) ? "Linux" : ""; const b = /Edg/.test(d) ? "Edge" : /Firefox|FxiOS/.test(d) ? "Firefox" : /Chrome|CriOS/.test(d) ? "Chrome" : /Safari/.test(d) ? "Safari" : ""; return [b, os].filter(Boolean).join(" on ") || d.slice(0, 60); };
+const DID = {
+  open: () => "Signed in to the admin page", made_admin: i => `<b>${esc(i.p_username)}</b> was made an admin`, not_admin: i => `<b>${esc(i.p_username)}</b> stopped being an admin`,
+  set_ban: i => `${i.p_banned ? "Suspended" : "Unsuspended"} <b>${esc(i.p_username)}</b>`, rename: i => `Renamed <b>${esc(i.p_username)}</b> to <b>${esc(i.p_new)}</b>`,
+  delete_scores: i => `Deleted ${i.p_mode ? `the ${esc(i.p_mode)} minute score` : "every score"} of <b>${esc(i.p_username)}</b>`, reset_board: i => `Reset the ${esc(i.p_mode)} minute leaderboard`,
+  add_alias: (i, l) => `Added the answer <b>${esc(i.p_alias)}</b> to ${esc(l.film || "a film")}`, remove_alias: (i, l) => `Removed the answer <b>${esc(i.p_alias)}</b> from ${esc(l.film || "a film")}`,
+  set_blocked_term: i => `Blocked the word <b>${esc(i.p_term)}</b>`, remove_blocked_term: i => `Unblocked the word <b>${esc(i.p_term)}</b>`, set_report: (i, l) => `Marked a report about <b>${esc(l.player || "a deleted player")}</b> as ${esc(i.p_status)}`,
+};
+async function loadLog(from) {
+  try {
+    const list = await rpc("admin_log_list", { p_offset: from }), html = list.map(l => `<div style="padding:10px 0;border-top:1px solid rgba(127,127,127,.25)"><div>${(DID[l.what] || (() => esc(l.what)))(l.info || {}, l)}</div><div class="mute" style="font-size:14px;margin-top:3px">${date(l.at)} · ${esc(l.who || "Database")} · ${esc(device(l.device))}</div></div>`).join("");
+    if (from) $("log").insertAdjacentHTML("beforeend", html); else $("log").innerHTML = html || `<p class="mute">Nothing yet.</p>`;
+    $("logmore").classList.toggle("hide", list.length < 50); $("logmore").onclick = () => loadLog(from + 50);
+  } catch (e) { $("log").innerHTML = `<p class="mute">${esc(e.message)}</p>`; }
 }
 
 /* reports */

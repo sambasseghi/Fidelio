@@ -78,6 +78,7 @@ th{font-size:12px;color:var(--mute);font-weight:600}
       <button data-t="films" aria-pressed="false">Films</button>
       <button data-t="names" aria-pressed="false">Usernames</button>
       <button data-t="boards" aria-pressed="false">Leaderboards</button>
+      <button data-t="log" aria-pressed="false">Log</button>
     </nav>
 
     <section id="t-overview"><div class="stats" id="stats"></div></section>
@@ -108,6 +109,11 @@ th{font-size:12px;color:var(--mute);font-weight:600}
         <p class="mute" id="bcount" style="font-size:13px"></p>
         <div class="scroll"><table><thead><tr><th>Word</th><th>Blocks</th><th></th></tr></thead><tbody id="bterms"></tbody></table></div>
       </div>
+    </section>
+
+    <section id="t-log" class="hide">
+      <div class="card"><h2>Admin log</h2><p class="mute" style="margin-top:0">Every sign in to this page and everything done on it. If there's something here that wasn't you, change your password straight away. Nothing on the site can edit or delete this list.</p>
+        <div id="log"></div><button class="btn hide" id="logmore">Show more</button></div>
     </section>
 
     <section id="t-boards" class="hide">
