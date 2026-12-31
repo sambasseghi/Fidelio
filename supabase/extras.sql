@@ -375,3 +375,17 @@ begin
     execute replace(replace(d, 'c.copies, case when', 'c.copies, c.owners, case when'), '''copies'', x.copies)', '''copies'', x.copies, ''owners'', x.owners)');
   end if;
 end $$;
+
+-- A card put aside for one player's next pack. It's used once and then it's gone. The exchange doesn't use it up.
+create table if not exists public.next_cards (user_id uuid primary key references auth.users(id) on delete cascade, film_id bigint not null references public.films(id) on delete cascade, owner int not null default 1);
+alter table public.next_cards enable row level security; revoke all on public.next_cards from anon, authenticated;
+do $$ declare d text := pg_get_functiondef('public.fid_draw(uuid, json)'::regprocedure);
+begin
+  if d !~ 'next_cards' then
+    execute replace(d, '  insert into film_cards (user_id, film_id, owners) values (p_user, fid', '  if p_odds->>''pool'' is not null or m > 0 then
+    with s as (delete from next_cards where user_id = p_user returning film_id, owner) select coalesce((select film_id from s), fid), coalesce((select owner from s), own) into fid, own;
+    t := public.fid_card_json(fid)->>''tier'';
+  end if;
+  insert into film_cards (user_id, film_id, owners) values (p_user, fid');
+  end if;
+end $$;
