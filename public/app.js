@@ -735,7 +735,7 @@ $("dayOv").addEventListener("click", e => {
 });
 
 /* ---------- film packs and the market: see packs.js ---------- */
-const { loadPacks, renderPacksBtn, openPacks, checkFree, gotCoins, canBuy, coinIco, nCoins } = initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audio, tone, noise, configured, isNetErr,
+const { profileCards, loadPacks, renderPacksBtn, openPacks, checkFree, gotCoins, canBuy, coinIco, nCoins } = initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audio, tone, noise, configured, isNetErr,
   openFilm: (id, img) => openFilm(id, img), openProfile: n => openProfile(n), getMe: () => me, duck: on => music.setDuck(on) });
 
 // When the countdown warning starts, in seconds, for each round length
@@ -1349,6 +1349,7 @@ async function openProfile(name) {
         ? `<tr><td>${s.mode} min</td><td><b>${s.score}</b></td><td>#${Number(s.rank).toLocaleString()} <span style="color:var(--mute)">of ${Number(s.total).toLocaleString()}</span></td><td>#${Number(s.country_rank).toLocaleString()}</td></tr>`
         : `<tr><td>${s.mode} min</td><td colspan="3" style="color:var(--mute);text-align:left">Not played yet</td></tr>`).join("")
       + `</tbody></table>`;
+    if (!p.is_me) body += `<div id="pfCards"></div>`;
     body += `<div class="films-head"><h3 style="margin:0">Films guessed</h3><select id="fsort" aria-label="Sort films"><option value="recent">Recently guessed</option><option value="most">Most guessed</option><option value="az">A to Z</option><option value="old">First guessed</option><option value="year_asc">Release date, earliest first</option><option value="year_desc">Release date, latest first</option></select></div><input class="search fsearch" id="fsearch" type="search" placeholder="${p.is_me ? "Search your films" : "Search their films"}" aria-label="Search films guessed" autocomplete="off">`
       + `<p class="films-prog" id="fprog"></p><div class="films-bar"><i id="fbar"></i></div><div class="posters" id="posters"></div><button class="btn hide" id="fmore" style="width:100%;margin-top:10px">Show more</button>`;
     if (p.is_friend && !p.is_me) body += `<div class="vsbox"><div><h3 style="margin:0">Versus</h3><p class="vsrec" id="vsRec">Loading your record…</p></div><button class="btn primary" data-vs>Challenge</button></div>`;
@@ -1358,13 +1359,13 @@ async function openProfile(name) {
     if (p.is_me) body += `<h3>Privacy</h3><label class="chk"><input type="checkbox" id="showC" ${p.show_country ? "checked" : ""}> <span>Show my country on leaderboards<br><small style="color:var(--mute)">Off by default. Country boards still count you either way. Friends can always see it.</small></span></label>`
       + `<h3>Your data</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-copy>Copy my data</button><button class="btn danger" data-del>Delete account</button></div><div id="delBox"></div>`;
   } else if (!me) {
-    body = `<div class="lock"><p style="margin:0 0 12px">Create an account to add ${esc(p.username)} as a friend and see their stats.</p><button class="btn primary" data-su>Create account</button></div>`;
+    body = `<div class="lock"><p style="margin:0 0 12px">Create an account to add ${esc(p.username)} as a friend and see their stats.</p><button class="btn primary" data-su>Create account</button></div><div id="pfCards"></div>`;
   } else {
-    body = `<div class="lock"><p style="margin:0 0 12px">Become friends to see ${esc(p.username)}'s stats and leaderboard places.</p>${p.request_received ? `<button class="btn primary" data-pacc>Accept friend request</button>` : p.request_sent ? `<button class="btn" disabled>Request sent</button>` : `<button class="btn primary" data-padd>Send friend request</button>`}</div><p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report player</button></p><div id="repBox"></div>`;
+    body = `<div class="lock"><p style="margin:0 0 12px">Become friends to see ${esc(p.username)}'s stats and leaderboard places.</p>${p.request_received ? `<button class="btn primary" data-pacc>Accept friend request</button>` : p.request_sent ? `<button class="btn" disabled>Request sent</button>` : `<button class="btn primary" data-padd>Send friend request</button>`}</div><div id="pfCards"></div><p style="text-align:right;margin:10px 0 0"><button class="link" data-rep>Report player</button></p><div id="repBox"></div>`;
   }
   b.innerHTML = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div class="pfh">${p.is_me ? `<button type="button" class="pfavbtn" data-pfav aria-label="Change profile picture" title="Change profile picture" aria-expanded="false">${avHtml(p.avatar, "av lg")}<span class="pfedit" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></span></button>` : avHtml(p.avatar, "av lg")}<div><h2 class="pfname" style="margin:0">${esc(p.username)}${p.is_me ? " (you)" : ""}${typeof p.streak === "number" ? `<span class="streak pf ${streakIcon(p.streak).m ? "has-ms" : ""}" title="${p.streak} day streak. Best: ${p.best_streak} day${p.best_streak === 1 ? "" : "s"}">${streakIcon(p.streak).html}${p.streak}</span>` : ""}${p.discovered ? `<button type="button" class="discbadge" data-disc aria-expanded="false" title="${p.discovered} film${p.discovered === 1 ? "" : "s"} discovered first. Tap to see them">${fameStar(48, "dstar", p.discovered)}</button>` : ""}</h2>${typeof p.best_streak === "number" ? `<span class="pfbest">Best streak: ${p.best_streak} day${p.best_streak === 1 ? "" : "s"}</span>` : ""}<span style="color:var(--mute)">${esc(p.country || "Country hidden")}${p.is_friend ? ` · <span style="color:var(--blue);font-weight:600">Friend</span>` : ""}</span></div></div>${p.discovered ? `<div class="discpanel hide" id="discPanel"></div>` : ""}${p.is_me ? `<div class="pfavpick hide" id="pfAvPick"><p class="note" style="margin:0 0 8px">Pick a new profile picture</p><div class="avs" id="pfAvs">${AVS.map((a, i) => `<button type="button" aria-pressed="${i === p.avatar}" data-pa="${i}" style="background:${a[1]}" aria-label="Avatar ${i + 1}"><svg><use href="#${a[0]}"/></svg></button>`).join("")}</div></div>` : ""}${body}<div class="mact"><button class="btn" data-close>Close</button></div>`;
   b.classList.toggle("wide", !!p.stats);
-  closeAll(); $("pfOv").classList.remove("hide");
+  closeAll(); $("pfOv").classList.remove("hide"); profileCards($("pfCards"), p.username);
   if (p.is_friend && !p.is_me) showRecord(p.username, $("vsRec"));
   if (p.stats) { filmsState = { name: p.username, sort: "recent", search: "", offset: 0, total: 0 }; loadFilms(true); }
 }
@@ -1698,10 +1699,10 @@ async function afterSignIn() {
 }
 function refreshAll() { renderHdr(); loadBoard(); loadDaily(); loadPacks(); loadFriends(); pollDuels(); if (pending && !$("end").classList.contains("hide")) renderCta(); }
 auth.onChange(signed => { if (!signed && me) { me = null; refreshAll(); } });
-setInterval(() => { if (me && document.visibilityState === "visible") loadFriends(); }, 60000);
+setInterval(() => { if (me && document.visibilityState === "visible") { loadFriends(); if ($("packOv").classList.contains("hide")) loadPacks(); } }, 60000);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
-  if (me) loadFriends();
+  if (me) { loadFriends(); if ($("packOv").classList.contains("hide")) loadPacks(); }
   if (daily && Date.now() > daily.endsAt) loadDaily(); // a new day has started since the page was last open
   checkFree();
 });
@@ -1709,11 +1710,11 @@ document.addEventListener("visibilitychange", () => {
 /* ---------- legal pages ---------- */
 const CONTACT = `<p>Owner: Sam<br>Email: <a href="mailto:sambasseghi@yahoo.com">sambasseghi@yahoo.com</a></p>`;
 const LEGAL = {
-  terms: `<h1>Terms of use</h1><p style="color:var(--mute)">Last updated 5 December 2026</p>
+  terms: `<h1>Terms of use</h1><p style="color:var(--mute)">Last updated 31 December 2026</p>
 <h2>1. About Fidelio</h2><p>Fidelio is a free online game where you name as many films as you can before the timer runs out. It is run by the owner named at the end of these terms. By using Fidelio you agree to these terms.</p>
 <h2>2. Who can use Fidelio</h2><p>Anyone can play as a guest. You must be 13 or older to create an account.</p>
 <h2>3. Your account</h2><p>Keep your password safe and don't share your account. You're responsible for what happens on it. You can delete your account at any time from your profile.</p>
-<h2>4. Usernames and behaviour</h2><p>Usernames must not be offensive, hateful, sexual, or pretend to be someone else. Don't cheat, use bots or scripts, fake scores, or try to break or overload the site. You can report a player from their profile.</p>
+<h2>4. Usernames and behaviour</h2><p>Usernames must not be offensive, hateful, sexual, or pretend to be someone else. The same goes for messages you send with card offers, which can't include links. Don't cheat, use bots or scripts, fake scores, or try to break or overload the site. You can report a player from their profile.</p>
 <h2>5. Scores and leaderboards</h2><p>We may remove scores that look fake, reset leaderboards, or change how scoring works to keep the game fair.</p>
 <h2>6. Our rights</h2><p>We can rename or remove usernames, delete scores, or suspend accounts if they break these terms. We may change, pause or stop Fidelio at any time.</p>
 <h2>7. Film data</h2><p>Film information comes from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Film titles and other film material belong to their owners.</p>
@@ -1721,16 +1722,16 @@ const LEGAL = {
 <h2>9. Changes</h2><p>We may update these terms. If the changes are important we'll tell account holders before they apply.</p>
 <h2>10. Law</h2><p>These terms are governed by the law of England and Wales.</p>
 <h2>11. Contact</h2>${CONTACT}`,
-  privacy: `<h1>Privacy policy</h1><p style="color:var(--mute)">Last updated 5 December 2026</p>
+  privacy: `<h1>Privacy policy</h1><p style="color:var(--mute)">Last updated 31 December 2026</p>
 <h2>Who we are</h2><p>Fidelio is run by the owner named below, who is responsible for your personal data.</p>
 <h2>Playing as a guest</h2><p>If you play without an account, we save your game, meaning the answers you type and your score, so the server can check your answers. It isn't linked to you and we delete it after two days. If you create an account within a day of playing, we can add that game to your account.</p>
-<h2>What we collect if you make an account</h2><ul><li>Your email address and a securely scrambled version of your password</li><li>Your username, avatar and country</li><li>Your games, scores and the films you named</li><li>Your friends and friend requests</li><li>Reports you send about other players</li><li>When you agreed to our terms</li></ul><p>We don't ask for your name, birthday or exact location, and we never sell your data.</p>
+<h2>What we collect if you make an account</h2><ul><li>Your email address and a securely scrambled version of your password</li><li>Your username, avatar and country</li><li>Your games, scores and the films you named</li><li>Your friends and friend requests</li><li>Your film cards, coins, trades and offers, including any message you add to an offer</li><li>Reports you send about other players, and anyone you block</li><li>When you agreed to our terms</li></ul><p>We don't ask for your name, birthday or exact location, and we never sell your data.</p>
 <h2>Why we use it</h2><ul><li>To run your account and the game. The legal basis is that it's needed to provide the service you asked for.</li><li>To keep the game fair and safe, such as stopping cheating and offensive usernames. The legal basis is our legitimate interest in running a fair game.</li></ul>
-<h2>Who can see it</h2><p>Your username, avatar and scores appear on leaderboards. Your country is hidden from other players unless you choose to show it, though friends can always see it. Friends can see your stats and leaderboard places. Your email is never shown to other players.</p>
+<h2>Who can see it</h2><p>Your username, avatar and scores appear on leaderboards. Your country is hidden from other players unless you choose to show it, though friends can always see it. Friends can see your stats and leaderboard places. Your film card collection shows on your profile, where players can make offers for your cards. You can hide it from your collection page. A message sent with an offer is seen by the player you send it to. Your email is never shown to other players.</p>
 <h2>Who we share it with</h2><p>Only the companies that run the site for us: Supabase, which stores the database and accounts, and Vercel, which hosts the website. Like most websites, they may process technical details such as IP addresses to keep the service running and secure. Where data is handled outside the UK, they use approved legal safeguards.</p>
-<h2>How long we keep it</h2><p>We keep your data while your account exists. When you delete your account, we delete your account, games, scores and friends straight away, apart from anything we must keep by law.</p>
+<h2>How long we keep it</h2><p>We keep your data while your account exists. When you delete your account, we delete your account, games, scores, friends, cards and messages straight away, apart from anything we must keep by law.</p>
 <h2>Your rights</h2><p>You can ask to see, correct, delete or move your data, or object to how we use it. You can copy your data or delete your account from your profile at any time. For anything else, contact us using the details below.</p>
-<h2>Children</h2><p>You must be 13 or older to make an account. We design Fidelio with young players in mind and keep the most private settings on by default.</p>
+<h2>Children</h2><p>You must be 13 or older to make an account. We design Fidelio with young players in mind. Your country is hidden unless you choose to show it, messages are filtered and can't include links, and you can block or report any player from their profile.</p>
 <h2>Security</h2><p>We use secure connections and never store passwords in plain text. If a data breach puts you at risk, we'll tell you and the Information Commissioner's Office.</p>
 <h2>Complaints</h2><p>If you're unhappy with how we use your data, please contact us first. You can also complain to the Information Commissioner's Office at ico.org.uk.</p>
 <h2>Contact</h2>${CONTACT}`,

@@ -4,15 +4,17 @@ import { makePackSound } from "./packsound.js";
 
 export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audio, tone, noise, openFilm, openProfile, configured, isNetErr, getMe, duck }) {
   let packs = null, packSeq = 0, tab = "packs", tier = null, query = "", by = "type", kind = "red", shown = 0, art3d = null, idle = null;
-  const mk = { view: "browse", q: "", tier: "", sort: "new", film: null, filmName: "" };
+  const dup = { on: false }, mk = { view: "browse", q: "", tier: "", sort: "new", film: null, filmName: "" };
   const TIERS = [["mythic", "Mythic"], ["legend", "Legend"], ["gold", "Gold"], ["silver", "Silver"], ["bronze", "Bronze"]], TIER_NAME = Object.fromEntries(TIERS);
   const coinIco = `<svg class="coin" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#e9b949" stroke="#8a5d17" stroke-width="1.5"/><circle cx="12" cy="12" r="7" fill="none" stroke="#a87423" stroke-width="1.2"/><path d="M10 8.5v7l5.5-3.5z" fill="#7a4e12"/></svg>`;
   const num = n => Number(n).toLocaleString();
   const nCoins = n => `${num(n)} coin${n === 1 ? "" : "s"}`;
   const TM = "https://image.tmdb.org/t/p/";
+  const nth = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+  const ownTxt = n => n === 1 ? "First Owner" : n > 100 ? "100+ Owner" : `${nth(n)} Owner`, ownCls = n => `own${Math.min(n, 4)}`;
   const face = (c, big) => `<span class="fcin">${c.poster ? `<img src="${TM}${big ? "w500" : "w185"}${esc(c.poster)}" alt="" ${big ? "" : `loading="lazy"`}>` : ""}${c.rating > 0 ? `<span class="fcr">${Math.round(c.rating * 10)}</span>` : ""}${c.copies > 1 ? `<span class="fcx">×${c.copies}</span>` : ""}
-    <span class="fct"><b>${esc(c.title)}</b><small>${c.year || ""}</small></span></span>`;
-  const label = c => `${esc(c.title)}${c.year ? `, ${c.year}` : ""}, ${TIER_NAME[c.tier]} card`;
+    <span class="fct"><b>${esc(c.title)}</b><small>${c.year || ""}</small>${c.owner && !big ? `<small class="ownt ${ownCls(c.owner)}">${ownTxt(c.owner)}</small>` : ""}</span></span>`;
+  const label = c => `${esc(c.title)}${c.year ? `, ${c.year}` : ""}, ${TIER_NAME[c.tier]} card${c.owner ? `, ${ownTxt(c.owner)}` : ""}`;
   const cardHtml = (c, at = "") => `<button type="button" class="fcard t-${c.tier}" ${at || `data-card="${c.id}"`} aria-label="${label(c)}">${face(c)}</button>`;
   const thumb = c => `<span class="fcard mini t-${c.tier}" role="img" aria-label="${label(c)}">${face(c)}</span>`;
   const packX = `<div class="xwrap"><button class="xbtn" data-close aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>`;
@@ -30,8 +32,8 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     // coins in the top bar, shortened once they'd take up too much room
     const h = $("coinBtn");
     if (h && packs) { const n = packs.coins; h.innerHTML = `${coinIco}<b>${n < 100000 ? num(n) : new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n)}</b>`; h.title = nCoins(n); h.setAttribute("aria-label", `${nCoins(n)}. Open film packs`); h.classList.remove("hide"); }
-    const free = !packs || packs.free, news = packs && packs.news;
-    $("packsTxt").innerHTML = `Film packs<small>${news ? `${news} market update${news === 1 ? "" : "s"}` : free ? "Free pack ready" : nCoins(packs.coins)}</small>`;
+    const free = !packs || packs.free, news = packs && packs.news, offers = packs && packs.offers;
+    $("packsTxt").innerHTML = `Film packs<small>${offers ? `${offers} offer update${offers === 1 ? "" : "s"}` : news ? `${news} market update${news === 1 ? "" : "s"}` : free ? "Free pack ready" : nCoins(packs.coins)}</small>${news ? `<i class="pbadge" aria-hidden="true">${news > 99 ? "99+" : news}</i>` : ""}`;
     b.classList.toggle("ready", !!(packs && (packs.free || news))); b.classList.remove("hide");
   }
   const gotCoins = n => { if (packs) packs.coins = n; renderPacksBtn(); };
@@ -62,7 +64,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     g.killTweensOf(p.s); g.to(p.s, { ry: Math.PI / 2, duration: .16, ease: "power2.in", onComplete: async () => { await p.wear(k); if (idle !== p) return; g.fromTo(p.s, { ry: -Math.PI / 2 }, { ry: 0, duration: .5, ease: "back.out(1.5)" }); } });
   }
   const head = () => `${packX}<h2>Film packs</h2><p class="pcoins">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>
-    <div class="pseg" role="group" aria-label="Film packs">${[["packs", "Packs"], ["cards", "Collection"], ["market", "Market"]].map(([k, n]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${n}${k === "market" && packs.news ? `<i class="pdot">${packs.news}</i>` : ""}</button>`).join("")}</div>`;
+    <div class="pseg" role="group" aria-label="Film packs">${[["packs", "Packs"], ["cards", "Collection"], ["market", "Market"], ["offers", "Offers"]].map(([k, n]) => { const d = k === "offers" ? packs.offers : k === "market" ? packs.news - packs.offers : 0; return `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${n}${d ? `<i class="pdot">${d}</i>` : ""}</button>`; }).join("")}</div>`;
   const stopIdle = () => { if (idle) { idle.stop(); idle = null; } };
   // A slowly turning pack that leans towards the pointer
   async function startIdle() {
@@ -92,7 +94,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
         <details class="podds"><summary>What are my chances?</summary><p>Every pack has one film, from every film in the game. The higher it's rated and the better known it is, the rarer the card. Films hardly anyone has rated are always Bronze. The four Mythics are hand picked and almost impossible to find. Keep your doubles, or sell and trade them on the market.</p>
           <ul id="packOdds">${oddsHtml()}</ul></details>`;
       startIdle(); paintThumbs();
-    } else if (tab === "cards") renderCards(); else if (mk.view === "mine") renderMine(); else renderMarket();
+    } else if (tab === "cards") renderCards(); else if (tab === "offers") renderOffers(); else if (mk.view === "mine") renderMine(); else renderMarket();
   }
   const search = (id, v, ph) => `<input type="search" class="psearch" id="${id}" value="${esc(v)}" placeholder="${ph}" aria-label="${ph}" autocomplete="off" spellcheck="false">`;
   let wait = 0; const later = f => { clearTimeout(wait); wait = setTimeout(f, 260); };
@@ -102,10 +104,14 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     const own = packs.owned, tot = packs.totals || {}, sum = o => Object.values(o).reduce((a, b) => a + b, 0), have = sum(own);
     $("packBox").innerHTML = `${head()}<h3 class="dayh">Your collection <small>${num(have)} of ${num(sum(tot))}</small></h3>
       ${have ? `<div class="ptabs" role="group" aria-label="Show cards">${[[null, "All"], ...TIERS].map(([k, n]) => `<button type="button" data-tier="${k || ""}" aria-pressed="${tier === k}" class="${k ? `t-${k}` : ""}">${n} <small>${k ? `${own[k] || 0}/${num(tot[k] || 0)}` : have}</small></button>`).join("")}</div>
-      <div class="mrow msel"><select id="packBy" aria-label="Sort by">${[["type", "Sort by card type"], ["franchise", "Sort by franchise"], ["director", "Sort by director"]].map(([k, n]) => `<option value="${k}" ${k === by ? "selected" : ""}>${n}</option>`).join("")}</select></div>
-      ${have > 12 ? search("packQ", query, "Search your cards") : ""}<div class="pgrid" id="packGrid"></div><button class="btn dmore hide" id="packMore">Show more</button>` : `<p class="note">Nothing here yet. Open your first pack to start it, or buy a card from the market.</p>`}`;
+      <div class="ptabs msub" role="group" aria-label="Collection or duplicates"><button type="button" data-dups="" aria-pressed="${!dup.on}">Collection</button><button type="button" data-dups="1" aria-pressed="${dup.on}">Duplicates <small>${num(packs.dups)}</small></button></div>
+      ${dup.on ? `<p class="note pdup">Extra copies wait here. Sell, trade or quick sell them, or swap one into your collection.</p>${packs.bulk.n ? `<button type="button" class="btn pbulk" id="dupAll">Quick sell ${packs.bulk.n === 1 ? "1 duplicate" : `all ${num(packs.bulk.n)}`} for ${coinIco}${num(packs.bulk.coins)}</button>${packs.dups > packs.bulk.n ? `<p class="note pdup">Legends and Mythics aren't included. Sell those one at a time.</p>` : ""}` : ""}` : `<div class="mrow msel"><select id="packBy" aria-label="Sort by">${[["type", "Sort by card type"], ["franchise", "Sort by franchise"], ["director", "Sort by director"]].map(([k, n]) => `<option value="${k}" ${k === by ? "selected" : ""}>${n}</option>`).join("")}</select></div>`}
+      ${have > 12 ? search("packQ", query, "Search your cards") : ""}<div class="pgrid" id="packGrid"></div><button class="btn dmore hide" id="packMore">Show more</button>
+      <label class="chk pshow1"><input type="checkbox" id="packHide" ${packs.hidden ? "" : "checked"}> <span>Let other players see my collection<br><small>They can look at your cards on your profile and make you offers.</small></span></label>` : `<p class="note">Nothing here yet. Open your first pack to start it, or buy a card from the market.</p>`}`;
     const q = $("packQ"); if (q) q.oninput = () => later(() => { query = q.value.trim(); loadCards(0); });
     if ($("packBy")) $("packBy").onchange = e => { snd.tab(); by = e.target.value; loadCards(0); };
+    if ($("packHide")) $("packHide").onchange = async e => { const h = !e.target.checked; try { await rpc("hide_my_cards", { p_hide: h }); packs.hidden = h; snd.tab(); toast(h ? "Your collection is private now." : "Other players can see your collection."); } catch (x) { e.target.checked = h; toast(x.message); } };
+    if ($("dupAll")) { const v = packs.bulk; twice($("dupAll"), `Tap again to sell ${v.n === 1 ? "it" : `all ${num(v.n)}`} for ${coinIco}${num(v.coins)}`, async () => { const r = await rpc("quick_sell_all", { p_expect: v.coins }); snd.buy(); toast(`Sold for ${nCoins(r.got)}.`); await loadPacks(); render(); }); }
     if (have) loadCards(0);
   }
   // Cards under a heading for each franchise or director, with how many of theirs you've got
@@ -119,27 +125,28 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
       g.cards.forEach(c => cards.set(c.id, c));
       const full = g.name && g.have === g.total && g.total > 1;
       return `<section class="cgroup${full ? " full" : ""}"><h4>${g.name ? esc(g.name) : b === "franchise" ? "Not in a franchise" : "Other"} <small>${g.name ? (full ? `All ${g.total}` : `${g.have} of ${num(g.total)}`) : num(g.have)}</small></h4>${g.name ? `<i class="cbar"><i style="width:${g.have / g.total * 100}%"></i></i>` : ""}
-        <div class="pgrid">${g.cards.map((c, i) => cardHtml(c).replace('class="fcard', `class="${i >= FEW && g.cards.length > FEW ? "extra " : ""}fcard`)).join("")}</div>${g.cards.length > FEW ? `<button type="button" class="link" data-all>Show all ${num(g.cards.length)}</button>` : ""}</section>`;
+        <div class="pgrid">${g.cards.map((c, i) => cardHtml({ ...c, copies: 0 }).replace('class="fcard', `class="${i >= FEW && g.cards.length > FEW ? "extra " : ""}fcard`)).join("")}</div>${g.cards.length > FEW ? `<button type="button" class="link" data-all>Show all ${num(g.cards.length)}</button>` : ""}</section>`;
     }).join(""));
     if (!from && !list.length) grid.innerHTML = `<p class="note">${qq ? "No cards match that." : `No ${TIER_NAME[t] || ""} cards yet.`}</p>`;
     const more = $("packMore"); more.classList.toggle("hide", list.length < 20); more.onclick = () => loadGroups(from + 20);
   }
   async function loadCards(from) {
-    if (by !== "type") return loadGroups(from);
-    const t = tier, qq = query, grid = $("packGrid"); if (!grid) return;
-    let list; try { list = await rpc("my_cards", { p_tier: t, p_offset: from, p_limit: 60, p_q: qq || null }); } catch (e) { return; }
-    if (t !== tier || qq !== query || by !== "type" || grid !== $("packGrid")) return;
+    if (by !== "type" && !dup.on) return loadGroups(from);
+    const t = tier, qq = query, dd = dup.on, grid = $("packGrid"); if (!grid) return;
+    let list; try { list = await rpc("my_cards", { p_tier: t, p_offset: from, p_limit: 60, p_q: qq || null, p_dups: dd }); } catch (e) { return; }
+    if (t !== tier || qq !== query || dd !== dup.on || (by !== "type" && !dd) || grid !== $("packGrid")) return;
     if (!from) { grid.innerHTML = ""; grid.classList.remove("groups"); }
     list.forEach(c => cards.set(c.id, c));
-    grid.insertAdjacentHTML("beforeend", list.map(c => cardHtml(c)).join(""));
-    if (!from && !list.length) grid.innerHTML = `<p class="note">${qq ? "No cards match that." : `No ${TIER_NAME[t] || ""} cards yet.`}</p>`;
+    grid.insertAdjacentHTML("beforeend", list.map(c => cardHtml({ ...c, copies: dd && c.copies > 2 ? c.copies - 1 : 0 })).join(""));
+    if (!from && !list.length) grid.innerHTML = `<p class="note">${dd && !qq ? "No duplicates here." : qq ? "No cards match that." : `No ${TIER_NAME[t] || ""} cards yet.`}</p>`;
     const more = $("packMore"); more.classList.toggle("hide", list.length < 60); more.onclick = () => loadCards(from + 60);
   }
   const back = (to, txt) => `<button type="button" class="link pback" data-back="${to}">‹ ${txt}</button>`;
-  const bigCard = c => `<div class="pstage done t-${c.tier}"><i class="prays"></i><button type="button" class="fcard big t-${c.tier}" data-film="${c.id}" aria-label="About ${esc(c.title)}">${face({ ...c, copies: 0 }, true)}</button></div>`;
   // Your own card can be turned over. The back is drawn the first time it's needed.
-  const flipCard = c => `<div class="pstage done t-${c.tier}"><i class="prays"></i><div class="cflip"><div class="cturn" id="cTurn"><div class="cside"><button type="button" class="fcard big t-${c.tier}" data-film="${c.id}" aria-label="About ${esc(c.title)}">${face({ ...c, copies: 0 }, true)}</button></div><div class="cside cback" inert><button type="button" class="fcard big t-${c.tier}" id="cBack" aria-label="Turn the card back over"><span class="fcin"></span></button></div></div></div></div><div class="cflipb"><button type="button" class="btn" id="cFlip" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4.5L20 9M20 4v5h-5M20 13a8 8 0 0 1-14 4.5L4 15M4 20v-5h5"/></svg>Flip card</button></div>`;
+  const flipCard = c => `<div class="pstage done t-${c.tier}"><i class="prays"></i><div class="cflip"><div class="cturn" id="cTurn"><div class="cside"><button type="button" class="fcard big t-${c.tier}" data-film="${c.id}" aria-label="About ${esc(c.title)}">${face({ ...c, copies: 0 }, true)}</button></div><div class="cside cback" inert><button type="button" class="fcard big t-${c.tier}" id="cBack" aria-label="Turn the card back over"><span class="fcin"></span><span class="cown" id="cOwn"></span></button></div></div></div></div><div class="cflipb"><button type="button" class="btn" id="cFlip" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4.5L20 9M20 4v5h-5M20 13a8 8 0 0 1-14 4.5L4 15M4 20v-5h5"/></svg>Flip card</button></div>`;
+  const setOwn = n => { const e = $("cOwn"); if (e) { e.textContent = n ? ownTxt(n) : ""; e.className = `cown ${n ? ownCls(n) : ""}`; } };
   function flips(c) {
+    setOwn(c.owner);
     const turn = $("cTurn"), [front, rear] = turn.children, b = $("cFlip");
     // the picture is fully ready before the first turn, so it can't pop in late
     const art = import("./pack3d.js").then(m => (art3d = art3d || m, m.rarityBack(c.tier))).then(async u => { const im = new Image(); im.alt = ""; im.src = u; try { await im.decode(); } catch (e) {} rear.querySelector(".fcin").append(im); }).catch(() => {});
@@ -157,30 +164,42 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     };
     b.onclick = go; $("cBack").onclick = async () => { await go(); b.focus({ preventScroll: true }); };
   }
-  // One of your own cards: put it up for sale or for trades
+  // One of your own cards: put it up for sale or for trades. With more than one copy, you pick which.
   async function ownCard(c) {
-    const box = $("packBox"); stopIdle(); box.scrollTop = 0;
-    box.innerHTML = `${packX}${back("cards", "Collection")}${flipCard(c)}<div class="pres"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note" id="mkInfo">&nbsp;</p></div>
+    const box = $("packBox"); stopIdle(); box.scrollTop = 0; let owners = c.owners || null, pick = 0, quick = 0; // pick: 0 is the one in the collection
+    box.innerHTML = `${packX}${back("cards", dup.on ? "Duplicates" : "Collection")}${flipCard(c)}<div class="pres"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note" id="mkInfo">&nbsp;</p></div>
+      <div id="mkCopies"></div>
       <form class="msell" id="mkSell" novalidate><label for="mkPrice">Your price in coins</label><div class="mrow"><input id="mkPrice" type="number" inputmode="numeric" min="1" max="5000000" step="1" placeholder="100" autocomplete="off"><button class="btn primary">Sell it</button></div>
       <p class="note">Any price you like. Players can also offer you trades.</p><button type="button" class="btn" id="mkSwapOnly">Trades only, no price</button></form>
       <div class="pacts mact2"><button type="button" class="btn" data-find="${c.id}" data-name="${esc(c.title)}">See it on the market</button><button type="button" class="btn" data-film="${c.id}">About this film</button></div>`;
     flips(c);
+    const drawCopies = () => {
+      const el = $("mkCopies"); if (!el || !owners) return; setOwn(owners[pick]);
+      if (owners.length < 2) { el.innerHTML = ""; return; }
+      const seen = new Map(); owners.slice(1).forEach((o, i) => { if (!seen.has(o)) seen.set(o, { i: i + 1, n: 0 }); seen.get(o).n++; });
+      el.innerHTML = `<div class="mcopies" role="group" aria-label="Which copy"><button type="button" data-copy="0" aria-pressed="${!pick}"><b class="${ownCls(owners[0])}">${ownTxt(owners[0])}</b><small>In your collection</small></button>${[...seen].sort((a, b) => a[0] - b[0]).map(([o, x]) => `<button type="button" data-copy="${x.i}" aria-pressed="${owners[pick] === o && pick > 0}"><b class="${ownCls(o)}">${ownTxt(o)}</b><small>Duplicate${x.n > 1 ? ` ×${x.n}` : ""}</small></button>`).join("")}</div>
+        ${pick ? `<div class="pacts mact3"><button type="button" class="btn" id="dupSell">Quick sell for ${coinIco}${num(quick)}</button>${owners[pick] !== owners[0] ? `<button type="button" class="btn" id="dupKeep">Swap into my collection</button>` : ""}</div>` : ""}`;
+      el.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => { pick = +b.dataset.copy; snd.tab(); drawCopies(); });
+      if ($("dupSell")) twice($("dupSell"), `Tap again to sell for ${coinIco}${num(quick)}`, async () => { const r = await rpc("quick_sell", { p_films: [c.id], p_owners: [owners[pick]] }); snd.buy(); toast(`Sold for ${nCoins(r.got)}.`); owners.splice(pick, 1); pick = owners.length > 1 ? 1 : 0; await loadPacks(); if ($("mkInfo")) { info(); drawCopies(); } });
+      if ($("dupKeep")) $("dupKeep").onclick = async () => { const o = owners[pick]; try { await rpc("card_keep", { p_film: c.id, p_owner: o }); owners.splice(pick, 1); owners.unshift(o); pick = 0; snd.lift(); toast(`Your ${ownTxt(o)} copy is in your collection now.`); drawCopies(); } catch (e) { toast(e.message); } };
+    };
     const list = async price => {
       box.querySelectorAll("#mkSell button").forEach(b => b.disabled = true);
-      try { await rpc("market_list", { p_film: c.id, p_price: price }); snd.list(); toast(price ? `${c.title} is up for sale for ${nCoins(price)}.` : `${c.title} is open to trades.`); tab = "market"; mk.view = "mine"; await loadPacks(); render(); box.scrollTop = 0; }
+      try { await rpc("market_list", { p_film: c.id, p_price: price, p_owner: owners ? owners[pick] : null }); snd.list(); toast(price ? `${c.title} is up for sale for ${nCoins(price)}.` : `${c.title} is open to trades.`); tab = "market"; mk.view = "mine"; await loadPacks(); render(); box.scrollTop = 0; }
       catch (e) { toast(e.message); box.querySelectorAll("#mkSell button").forEach(b => b.disabled = false); }
     };
     $("mkSell").onsubmit = e => { e.preventDefault(); const v = Math.round(+$("mkPrice").value); if (!(v >= 1 && v <= 5000000)) { toast("Pick a price from 1 to 5,000,000 coins."); $("mkPrice").focus(); return; } list(v); };
     $("mkSwapOnly").onclick = () => list(null);
+    let p = null; const info = () => { $("mkInfo").textContent = [`You have ${owners ? owners.length : p.copies}.`, p.low ? `Cheapest on the market: ${nCoins(p.low)}.` : "None for sale right now.", p.last ? `Last sold for ${num(p.last)}.` : ""].filter(Boolean).join(" "); };
     try {
-      const p = await rpc("market_price", { p_film: c.id }), el = $("mkInfo"); if (!el) return;
-      el.textContent = [`You have ${p.copies}.`, p.low ? `Cheapest on the market: ${nCoins(p.low)}.` : "None for sale right now.", p.last ? `Last sold for ${num(p.last)}.` : ""].filter(Boolean).join(" ");
+      p = await rpc("market_price", { p_film: c.id }); if (!$("mkInfo") || !$("mkSell")) return;
+      owners = p.owners; quick = p.quick; if (owners && owners.length > 1) pick = owners.indexOf(Math.max(...owners.slice(1)), 1); info(); drawCopies();
       if (p.last || p.low) $("mkPrice").placeholder = p.last || p.low;
     } catch (e) {}
   }
 
   /* ---------- market ---------- */
-  const mtabs = () => `<div class="ptabs msub" role="group" aria-label="Market">${[["browse", "Browse"], ["mine", "My market"]].map(([k, n]) => `<button type="button" data-mview="${k}" aria-pressed="${mk.view === k}">${n}${k === "mine" && packs.news ? `<i class="pdot">${packs.news}</i>` : ""}</button>`).join("")}</div>`;
+  const mtabs = () => `<div class="ptabs msub" role="group" aria-label="Market">${[["browse", "Browse"], ["mine", "My market"]].map(([k, n]) => `<button type="button" data-mview="${k}" aria-pressed="${mk.view === k}">${n}${k === "mine" && packs.news - packs.offers ? `<i class="pdot">${packs.news - packs.offers}</i>` : ""}</button>`).join("")}</div>`;
   const priceTag = l => l.price ? `${coinIco}${num(l.price)}` : "Trades only";
   let listings = new Map(), mseq = 0;
   function renderMarket() {
@@ -199,7 +218,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (seq !== mseq || grid !== $("mkGrid")) return;
     if (!from) { grid.innerHTML = ""; listings.clear(); }
     list.forEach(l => listings.set(l.id, l));
-    grid.insertAdjacentHTML("beforeend", list.map(l => `<div class="mitem">${cardHtml(l.card, `data-listing="${l.id}"`)}<p class="mprice">${priceTag(l)}</p><p class="mwho">${l.mine ? "Yours" : l.offered ? "Trade sent" : esc(l.seller)}</p></div>`).join(""));
+    grid.insertAdjacentHTML("beforeend", list.map(l => `<div class="mitem">${cardHtml(l.card, `data-listing="${l.id}"`)}<p class="mprice">${priceTag(l)}</p><p class="mown ${ownCls(l.owner)}">${ownTxt(l.owner)}</p><p class="mwho">${l.mine ? "Yours" : l.offered ? "Trade sent" : esc(l.seller)}</p></div>`).join(""));
     if (!from && !list.length) grid.innerHTML = `<p class="note">${mk.film || mk.q || mk.tier ? "Nothing like that for sale right now." : "Nothing for sale yet. Open a card in your collection to put the first one up."}</p>`;
     const more = $("mkMore"); more.classList.toggle("hide", list.length < 40); more.onclick = () => loadMarket(from + 40);
   }
@@ -207,69 +226,138 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   const twice = (b, sure, go) => { let armed = 0; const was = b.innerHTML; b.onclick = async () => { if (!armed) { snd.arm(); b.innerHTML = sure; armed = setTimeout(() => { armed = 0; if (b.isConnected) b.innerHTML = was; }, 3500); return; } clearTimeout(armed); armed = 0; b.disabled = true; try { await go(); } catch (e) { toast(isNetErr(e) ? "You lost connection. Check your market before trying again." : e.message); b.disabled = false; b.innerHTML = was; } }; };
   function listing(l) {
     const box = $("packBox"), c = l.card, short = (l.price || 0) - packs.coins; box.scrollTop = 0;
-    box.innerHTML = `${packX}${back("market", "Market")}${bigCard(c)}<div class="pres"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2>
-      <p class="note">${l.mine ? "Your card" : `Sold by <button type="button" class="link" data-who="${esc(l.seller)}">${esc(l.seller)}</button>`} · ${l.have ? `You have ${l.have}` : "You don't have this one"}</p></div>
+    box.innerHTML = `${packX}${back("market", "Market")}${flipCard(c)}<div class="pres"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2>
+      <p class="note">${l.mine ? "Your card" : `Sold by <button type="button" class="link" data-who="${esc(l.seller)}">${esc(l.seller)}</button>`} · ${l.have ? `You have ${l.have}` : "You don't have this one"}</p><p class="mown ${ownCls(l.owner)}">${ownTxt(l.owner)}</p></div>
       <div class="pacts">${l.mine ? `<button class="btn" data-mview="mine">Go to My market</button>` : `${l.price ? (short > 0 ? `<p class="note pshort">It costs ${nCoins(l.price)}. You need ${num(short)} more.</p>` : `<button class="btn primary" id="mkBuy">Buy for ${coinIco}${num(l.price)}</button>`) : ""}
       ${l.offered ? `<p class="note pshort">You've sent a trade. It's in My market.</p>` : `<button class="btn ${l.price ? "" : "primary"}" id="mkOffer">Trade</button>`}`}<button class="btn" data-film="${c.id}">About this film</button></div>`;
+    flips({ ...c, owner: l.owner });
     if ($("mkBuy")) twice($("mkBuy"), `Tap again to buy for ${coinIco}${num(l.price)}`, async () => {
       const r = await rpc("market_buy", { p_id: l.id, p_price: l.price }); packs.coins = r.coins; snd.buy(); if (!calm() && ["gold", "legend", "mythic"].includes(c.tier)) confetti();
       toast(r.copies > 1 ? `${c.title} is yours. You now have ${r.copies}.` : `${c.title} is yours.`); await loadPacks(); tab = "cards"; tier = null; query = ""; render(); box.scrollTop = 0;
     });
     if ($("mkOffer")) $("mkOffer").onclick = () => { snd.lift(); offer(l); };
   }
-  // A trade has two sides, each with up to 10 cards. Yours can have coins as well.
-  function offer(l) {
-    const box = $("packBox"), MAX = 10, who = esc(l.seller), known = new Map(); let side = "give", q = "", seq = 0; box.scrollTop = 0;
-    const picks = { give: new Map(), get: new Map() }, count = k => [...picks[k].values()].reduce((a, b) => a + b, 0) + (k === "get" ? 1 : 0); // the listed card is always in
-    const ids = k => [...picks[k]].flatMap(([id, n]) => Array(n).fill(id));
-    box.innerHTML = `${packX}<button type="button" class="link pback" id="ofBack">‹ Back</button><h2>Trade with ${who}</h2>
+  // Two sides, each with up to 10 cards, and coins on one of them. Used for trades on the market, offers to a player and counter offers.
+  // Every copy is picked by its owner number, so each tile is one film with one number.
+  const split = list => list.flatMap(c => { const n = new Map(); (c.owners || [1]).forEach(o => n.set(o, (n.get(o) || 0) + 1)); return [...n].sort((a, b) => b[0] - a[0]).map(([o, k]) => ({ ...c, owner: o, copies: k, owners: null })); });
+  const keyOf = c => `${c.id}:${c.owner}`;
+  function editor({ title, who, goBack, fixed, give = [], get = [], coin = 0, ask = false, twoWay, note, loadGet, sendTxt, send }) {
+    const box = $("packBox"), MAX = 10, w = esc(who), known = new Map(); let side = twoWay ? "get" : "give", q = "", seq = 0, stock = new Map(); box.scrollTop = 0;
+    if (!get.length) side = "give";
+    const picks = { give: [...give], get: [...get] }; [...give, ...get].forEach(c => known.set(keyOf(c), c));
+    const count = k => picks[k].length + (k === "get" && fixed ? 1 : 0), has = (k, key) => picks[k].filter(c => keyOf(c) === key).length;
+    box.innerHTML = `${packX}<button type="button" class="link pback" id="ofBack">‹ Back</button><h2>${title}</h2>
       <div class="tside"><h3>You give <small id="ofN1"></small></h3><div class="mpicked" id="ofGive" aria-live="polite"></div></div>
       <div class="tside"><h3>You get <small id="ofN2"></small></h3><div class="mpicked" id="ofGet" aria-live="polite"></div></div>
-      <div class="ptabs msub" role="group" aria-label="Whose cards"><button type="button" data-side="give">Your cards</button><button type="button" data-side="get">${who}'s cards</button></div>
+      <div class="ptabs msub" role="group" aria-label="Whose cards"><button type="button" data-side="give">Your cards</button><button type="button" data-side="get">${w}'s cards</button></div>
       ${search("ofQ", "", "Search cards")}<div class="pgrid mpick" id="ofGrid"></div>
-      <p class="note">Your cards and coins are held until ${who} answers. You can take them back any time.</p>
-      <div class="mfoot"><label for="ofCoins">Add coins to sweeten the deal <small>You have ${num(packs.coins)}</small></label><div class="mrow"><input id="ofCoins" type="number" inputmode="numeric" min="0" max="${Math.min(packs.coins, 5000000)}" step="1" placeholder="0" autocomplete="off"><button class="btn primary" id="ofSend">Send trade</button></div></div>`;
-    $("ofBack").onclick = () => { snd.put(); listing(l); };
+      ${note ? `<label class="ofnote" for="ofNote">Add a message <small id="ofLeft">Optional</small></label><textarea id="ofNote" maxlength="150" rows="2" placeholder="Say something to ${w}"></textarea>` : ""}
+      <p class="note">Your cards and coins are held until ${w} answers. You can take them back any time.</p>
+      <div class="mfoot"><label for="ofCoins"><span id="ofCoinL">Add coins to sweeten the deal</span> <small>You have ${num(packs.coins)}</small></label>
+        ${twoWay ? `<div class="mask" role="group" aria-label="Who adds coins"><button type="button" data-ask="">You add coins</button><button type="button" data-ask="1">You ask for coins</button></div>` : ""}
+        <div class="mrow"><input id="ofCoins" type="number" inputmode="numeric" min="0" max="5000000" step="1" placeholder="0" autocomplete="off" value="${coin || ""}"><button class="btn primary" id="ofSend">${sendTxt}</button></div></div>`;
+    $("ofBack").onclick = () => { snd.put(); goBack(); };
     const coins = () => Math.round(+$("ofCoins").value || 0);
-    const chips = k => ids(k).map(id => `<button type="button" class="mrm" data-rm="${id}" aria-label="Take out ${esc(known.get(id).title)}" title="Take out">${thumb({ ...known.get(id), copies: 0 })}</button>`).join("");
+    const pile = (k, lead) => {
+      const c = coins(), t = picks[k].map((x, i) => `<button type="button" class="mrm" data-rm="${i}" aria-label="Take out ${esc(x.title)}, ${ownTxt(x.owner)}" title="Take out">${thumb({ ...x, copies: 0 })}</button>`).join(""), here = c > 0 && ask === (k === "get");
+      return lead || t || here ? `${lead}${t}${here ? `<span class="mcoins">${lead || t ? "+ " : ""}${coinIco}${num(c)}</span>` : ""}` : `<p class="note">${k === "give" ? "Pick cards below, add coins, or both." : "Pick what you want back."}</p>`;
+    };
     const draw = () => {
-      const c = coins(), g = chips("give");
-      $("ofGive").innerHTML = g || c > 0 ? `${g}${c > 0 ? `<span class="mcoins">${g ? "+ " : ""}${coinIco}${num(c)}</span>` : ""}` : `<p class="note">Pick cards below, add coins, or both.</p>`;
-      $("ofGet").innerHTML = thumb({ ...l.card, copies: 0 }) + chips("get");
+      $("ofGive").innerHTML = pile("give", ""); $("ofGet").innerHTML = pile("get", fixed ? thumb({ ...fixed, copies: 0 }) : "");
       $("ofN1").textContent = `${count("give")} of ${MAX} cards`; $("ofN2").textContent = `${count("get")} of ${MAX} cards`;
       box.querySelectorAll("[data-side]").forEach(b => b.setAttribute("aria-pressed", b.dataset.side === side));
-      box.querySelectorAll("#ofGrid [data-pick]").forEach(b => b.classList.toggle("on", picks[side].has(+b.dataset.pick)));
+      box.querySelectorAll("[data-ask]").forEach(b => b.setAttribute("aria-pressed", !!b.dataset.ask === ask));
+      box.querySelectorAll("#ofGrid [data-pick]").forEach(b => b.classList.toggle("on", has(side, b.dataset.pick) > 0));
     };
-    let stock = new Map();
     const load = async () => {
-      const n = ++seq, k = side; let list; try { list = k === "give" ? await rpc("my_cards", { p_tier: null, p_offset: 0, p_limit: 120, p_q: q || null }) : await rpc("trade_cards", { p_id: l.id, p_q: q || null }); } catch (e) { if (n === seq && $("ofGrid")) $("ofGrid").innerHTML = `<p class="note">Couldn't load those cards. ${esc(e.message)}</p>`; return; }
-      const g = $("ofGrid"); if (n !== seq || !g) return; stock = new Map(list.map(c => [c.id, c.copies])); list.forEach(c => known.set(c.id, c));
-      g.innerHTML = list.map(c => cardHtml(c, `data-pick="${c.id}"`)).join("") || `<p class="note">${q ? "No cards match that." : k === "give" ? "You don't have any cards to trade yet, but you can offer coins." : `${who} doesn't have any other cards.`}</p>`; g.scrollTop = 0; draw();
+      const n = ++seq, k = side; let list; try { list = split(k === "give" ? await rpc("my_cards", { p_tier: null, p_offset: 0, p_limit: 120, p_q: q || null }) : await loadGet(q || null)); } catch (e) { if (n === seq && $("ofGrid")) $("ofGrid").innerHTML = `<p class="note">Couldn't load those cards. ${esc(e.message)}</p>`; return; }
+      const g = $("ofGrid"); if (n !== seq || !g) return; stock = new Map(list.map(c => [keyOf(c), c.copies])); list.forEach(c => known.set(keyOf(c), c));
+      g.innerHTML = list.map(c => cardHtml(c, `data-pick="${keyOf(c)}"`)).join("") || `<p class="note">${q ? "No cards match that." : k === "give" ? "You don't have any cards to trade yet, but you can offer coins." : `${w} doesn't have any other cards to show.`}</p>`; g.scrollTop = 0; draw();
     };
     box.querySelectorAll("[data-side]").forEach(b => b.onclick = () => { if (b.dataset.side === side) return; side = b.dataset.side; q = $("ofQ").value = ""; $("ofGrid").innerHTML = `<p class="note">Loading…</p>`; draw(); load(); });
+    box.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => { ask = !!b.dataset.ask; $("ofCoinL").textContent = ask ? "Ask for coins as well" : "Add coins to sweeten the deal"; snd.tab(); draw(); });
+    if (ask) $("ofCoinL").textContent = "Ask for coins as well";
     $("ofQ").oninput = e => later(() => { q = e.target.value.trim(); load(); }); $("ofCoins").oninput = draw;
-    $("ofGrid").onclick = e => { const b = e.target.closest("[data-pick]"); if (!b) return; const id = +b.dataset.pick, p = picks[side], n = p.get(id) || 0; if (count(side) >= MAX) { toast(`That's ${MAX} cards, the most for each side.`); return; } if (n >= stock.get(id)) { toast(side === "give" ? "That's all the copies you have." : `That's all the copies ${l.seller} has.`); return; } p.set(id, n + 1); snd.add(count(side) - 1); draw(); };
-    [["ofGive", "give"], ["ofGet", "get"]].forEach(([el, k]) => $(el).onclick = e => { const b = e.target.closest("[data-rm]"); if (!b) return; const id = +b.dataset.rm, n = picks[k].get(id); n > 1 ? picks[k].set(id, n - 1) : picks[k].delete(id); snd.remove(); draw(); });
+    if (note) $("ofNote").oninput = e => { $("ofLeft").textContent = e.target.value ? `${150 - e.target.value.length} left` : "Optional"; };
+    $("ofGrid").onclick = e => { const b = e.target.closest("[data-pick]"); if (!b) return; const key = b.dataset.pick; if (count(side) >= MAX) { toast(`That's ${MAX} cards, the most for each side.`); return; } if (has(side, key) >= stock.get(key)) { toast(side === "give" ? "That's all the copies you have." : `That's all the copies ${who} has.`); return; } picks[side].push(known.get(key)); snd.add(count(side) - 1); draw(); };
+    [["ofGive", "give"], ["ofGet", "get"]].forEach(([el, k]) => $(el).onclick = e => { const b = e.target.closest("[data-rm]"); if (!b) return; picks[k].splice(+b.dataset.rm, 1); snd.remove(); draw(); });
     $("ofSend").onclick = async () => {
-      const c = coins(), list = ids("give"), max = Math.min(packs.coins, 5000000);
-      if (!list.length && !c) { toast("Add a card or some coins to your side."); return; } if (c < 0 || c > max) { toast(packs.coins > max ? "You can add up to 5,000,000 coins." : `You have ${nCoins(packs.coins)}.`); return; }
+      const c = coins(), have = Math.min(packs.coins, 5000000), ids = k => picks[k].map(x => x.id), own = k => picks[k].map(x => x.owner);
+      if (c < 0 || c > 5000000) { toast("You can use up to 5,000,000 coins."); return; } if (!ask && c > have) { toast(`You have ${nCoins(packs.coins)}.`); return; }
+      if (!picks.give.length && !(c && !ask)) { toast("Add a card or some coins to your side."); return; } if (!count("get") && !(c && ask)) { toast("Pick something you want back."); return; }
+      if (!picks.give.length && !count("get")) { toast("Add at least one card."); return; }
       $("ofSend").disabled = true;
-      try { await rpc("market_offer", { p_id: l.id, p_cards: list, p_coins: c, p_wants: ids("get") }); snd.send(); toast(`Trade sent to ${l.seller}.`); mk.view = "mine"; tab = "market"; await loadPacks(); render(); box.scrollTop = 0; } catch (e) { toast(isNetErr(e) ? "You lost connection. Check My market before trying again." : e.message); if ($("ofSend")) $("ofSend").disabled = false; }
+      try { await send({ give: ids("give"), giveO: own("give"), get: ids("get"), getO: own("get"), pay: ask ? 0 : c, want: ask ? c : 0, note: note ? $("ofNote").value : null }); snd.send(); await loadPacks(); render(); box.scrollTop = 0; } catch (e) { toast(isNetErr(e) ? "You lost connection. Check your offers before trying again." : e.message); if ($("ofSend")) $("ofSend").disabled = false; }
     };
     draw(); load();
+  }
+  const offer = l => editor({ title: `Trade with ${esc(l.seller)}`, who: l.seller, goBack: () => listing(l), fixed: { ...l.card, owner: l.owner }, sendTxt: "Send trade", loadGet: q => rpc("trade_cards", { p_id: l.id, p_q: q }),
+    send: async o => { await rpc("market_offer", { p_id: l.id, p_cards: o.give, p_owners: o.giveO, p_coins: o.pay, p_wants: o.get, p_want_owners: o.getO }); toast(`Trade sent to ${l.seller}.`); mk.view = "mine"; tab = "market"; } });
+  const theirs = async (who, q) => (await rpc("player_cards", { p_username: who, p_q: q, p_limit: 120 })).cards;
+  const direct = (o, who, counter, msg) => rpc("offer_send", { p_to: who, p_give: o.give, p_give_owners: o.giveO, p_want: o.get, p_want_owners: o.getO, p_give_coins: o.pay, p_want_coins: o.want, p_note: o.note, p_counter: counter }).then(() => { toast(msg); tab = "offers"; });
+
+  /* ---------- offers to a player ---------- */
+  // Someone else's card, opened from their profile
+  async function theirCard(who, c) {
+    if (getMe() && !packs) await loadPacks();
+    closeAll(); $("packOv").classList.remove("hide"); const box = $("packBox"); stopIdle(); box.scrollTop = 0; const list = split([c]).sort((a, b) => a.owner - b.owner); let cur = list.find(x => x.owner === (c.owners || [1])[0]) || list[0];
+    box.innerHTML = `${packX}<button type="button" class="link pback" data-who="${esc(who)}">‹ ${esc(who)}</button>${flipCard(c)}<div class="pres"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note">In ${esc(who)}'s collection</p></div><div id="mkCopies"></div>
+      <div class="pacts">${getMe() ? `<button class="btn primary" id="ofMake">Make an offer</button>` : `<button class="btn primary" data-su>Create an account to make an offer</button>`}<button class="btn" data-film="${c.id}">About this film</button></div>`;
+    flips({ ...c, owner: cur.owner });
+    const drawC = () => { setOwn(cur.owner); if (list.length < 2) { $("mkCopies").innerHTML = `<p class="mown ${ownCls(cur.owner)}">${ownTxt(cur.owner)}</p>`; return; } $("mkCopies").innerHTML = `<div class="mcopies" role="group" aria-label="Which copy">${list.map((x, i) => `<button type="button" data-copy="${i}" aria-pressed="${x === cur}"><b class="${ownCls(x.owner)}">${ownTxt(x.owner)}</b><small>${x.copies > 1 ? `${x.copies} copies` : "1 copy"}</small></button>`).join("")}</div>`; $("mkCopies").querySelectorAll("[data-copy]").forEach(b => b.onclick = () => { cur = list[+b.dataset.copy]; snd.tab(); drawC(); }); };
+    drawC();
+    if ($("ofMake")) $("ofMake").onclick = () => { if (!packs) { toast("Couldn't load your cards. Try again in a moment."); return; } snd.lift(); editor({ title: `Offer to ${esc(who)}`, who, goBack: () => theirCard(who, c), get: [{ ...cur, copies: 0 }], note: true, sendTxt: "Send offer", loadGet: q => theirs(who, q), send: o => direct(o, who, null, `Offer sent to ${who}.`) }); };
+  }
+  // The card section on a player's profile
+  async function profileCards(el, who) {
+    if (!el) return; let t = "", q = "", n = 0, seq = 0; const got = new Map();
+    const load = async from => {
+      const s = ++seq; let d; try { d = await rpc("player_cards", { p_username: who, p_tier: t || null, p_q: q || null, p_offset: from, p_limit: from ? 24 : 12 }); } catch (e) { if (!from) el.innerHTML = ""; return; }
+      if (s !== seq || !el.isConnected) return;
+      if (!el.firstChild) {
+        el.className = "pfcards"; const none = d.hidden ? `${esc(who)} keeps their collection private.` : !d.total ? `${esc(who)} doesn't have any cards yet.` : "";
+        el.innerHTML = `<h3>Card collection ${d.total ? `<small>${num(d.total)} card${d.total === 1 ? "" : "s"}</small>` : ""}</h3>${none ? `<p class="note">${none}</p>` : `<p class="note">Tap a card to make an offer for it.</p>${d.total > 12 ? `<div class="mrow msel"><select aria-label="Card type">${[["", "All cards"], ...TIERS.filter(([k]) => d.tiers[k])].map(([k, x]) => `<option value="${k}">${x}${k ? `: ${num(d.tiers[k])}` : ""}</option>`).join("")}</select><input type="search" class="psearch" placeholder="Search" aria-label="Search their cards" autocomplete="off"></div>` : ""}<div class="pgrid"></div><button type="button" class="btn dmore hide">Show more</button>`}${getMe() ? `<p class="pfblock"><button type="button" class="link" data-blk="${d.blocked ? "" : "1"}">${d.blocked ? "Unblock offers from this player" : "Block offers from this player"}</button></p>` : ""}`;
+        const sel = el.querySelector("select"), se = el.querySelector("input"), more = el.querySelector(".dmore"), blk = el.querySelector("[data-blk]");
+        if (sel) sel.onchange = () => { t = sel.value; load(0); }; if (se) se.oninput = e => { e.stopPropagation(); later(() => { q = se.value.trim(); load(0); }); }; if (more) more.onclick = () => load(n);
+        if (blk) blk.onclick = async () => { const on = !!blk.dataset.blk; blk.disabled = true; try { await rpc("block_player", { p_username: who, p_on: on }); blk.dataset.blk = on ? "" : "1"; blk.textContent = on ? "Unblock offers from this player" : "Block offers from this player"; toast(on ? `${who} can't send you offers any more.` : `${who} can send you offers again.`); loadPacks(); } catch (e) { toast(e.message); } blk.disabled = false; };
+        const g = el.querySelector(".pgrid"); if (g) g.onclick = e => { const b = e.target.closest("[data-their]"); if (b) { e.stopPropagation(); snd.lift(); theirCard(who, got.get(+b.dataset.their)); } };
+      }
+      const g = el.querySelector(".pgrid"); if (!g) return; if (!from) { g.innerHTML = ""; n = 0; } n += d.cards.length; d.cards.forEach(c => got.set(c.id, c));
+      g.insertAdjacentHTML("beforeend", d.cards.map(c => cardHtml({ ...c, copies: 0 }, `data-their="${c.id}"`)).join("") || (from ? "" : `<p class="note">No cards match that.</p>`)); el.querySelector(".dmore").classList.toggle("hide", d.cards.length < (from ? 24 : 12));
+    };
+    load(0);
+  }
+  const ONEWS = { d_offer: n => `${n.w} made you an offer for <b>${esc(n.title)}</b>.`, d_counter: n => `${n.w} sent you a counter offer.`, d_yes: n => `${n.w} accepted your offer for <b>${esc(n.title)}</b>.`, d_no: n => `${n.w} turned down your offer for <b>${esc(n.title)}</b>.` };
+  async function renderOffers() {
+    const box = $("packBox"); box.innerHTML = `${head()}<div id="ofMine"><p class="note">Loading…</p></div>`;
+    let d; try { d = await rpc("offers_mine"); } catch (e) { if ($("ofMine")) $("ofMine").innerHTML = `<p class="note">Couldn't load your offers. ${esc(e.message)}</p>`; return; }
+    packs.news -= packs.offers; packs.offers = 0; renderPacksBtn(); const el = $("ofMine"); if (!el) return; const dot = box.querySelector('[data-tab="offers"] .pdot'); if (dot) dot.remove();
+    const msg = o => o.note ? `<p class="ofmsg">${esc(o.note)}</p>` : "", tag = o => o.counter ? `<i class="oftag">Counter offer</i>` : "";
+    el.innerHTML = `<h3 class="dayh">Offers for you <small>${d.got.length}</small></h3>${d.got.map(o => `<div class="moffer"><p><button type="button" class="link" data-who="${esc(o.who)}">${esc(o.who)}</button> ${o.counter ? "sent a counter offer" : "made you an offer"} <small class="ofago">${ago(o.at)}</small></p>${msg(o)}${sideHtml("You get", o.give, o.give_coins)}${sideHtml("You give", o.want, o.want_coins)}<div class="mrow of3"><button class="btn primary" data-oyes="${o.id}">Accept</button><button class="btn" data-ocount="${o.id}">Counter</button><button class="btn" data-ono="${o.id}">Reject</button></div></div>`).join("") || `<p class="note">No offers right now. To make one, open a player's profile and tap a card you like.</p>`}
+      ${d.sent.length ? `<h3 class="dayh">Offers you've sent <small>${d.sent.length}</small></h3>${d.sent.map(o => `<div class="moffer sent"><div class="mtop"><div><b>To <button type="button" class="link" data-who="${esc(o.who)}">${esc(o.who)}</button> ${tag(o)}</b><p class="mwho">${ago(o.at)}</p></div><button class="btn" data-oback="${o.id}">Take back</button></div>${msg(o)}${sideHtml("You give", o.give, o.give_coins)}${sideHtml("You get", o.want, o.want_coins)}</div>`).join("")}` : ""}
+      ${d.news.length ? `<h3 class="dayh">What's happened</h3><ul class="mnews">${d.news.map(n => `<li class="${n.fresh ? "fresh" : ""}"><span>${(ONEWS[n.kind] || (() => ""))({ ...n, w: n.who ? esc(n.who) : "Someone" })}</span><small>${ago(n.at)}</small></li>`).join("")}</ul>` : ""}`;
+    const redo = async () => { await loadPacks(); if (tab === "offers" && $("ofMine")) renderOffers(); };
+    const act = (sel, fn, arg, txt) => el.querySelectorAll(`[data-${sel}]`).forEach(b => b.onclick = async () => { b.disabled = true; try { await rpc(fn, arg(+b.dataset[sel])); sel === "ono" ? snd.no() : snd.home(); toast(txt); } catch (e) { toast(e.message); } redo(); });
+    act("ono", "offer_answer", id => ({ p_id: id, p_yes: false }), "Offer rejected."); act("oback", "offer_withdraw", id => ({ p_id: id }), "Your cards and coins are back with you.");
+    el.querySelectorAll("[data-oyes]").forEach(b => twice(b, "Tap again", async () => { await rpc("offer_answer", { p_id: +b.dataset.oyes, p_yes: true }); snd.deal(); toast("Deal done. It's all in your collection."); redo(); }));
+    // A counter starts from their offer turned round. What they put in is held with it, so it's added to what can be picked.
+    el.querySelectorAll("[data-ocount]").forEach(b => b.onclick = () => { const o = d.got.find(x => x.id === +b.dataset.ocount), held = o.give.map(c => ({ ...c, copies: 1, owners: [c.owner] })); snd.lift();
+      editor({ title: `Counter offer to ${esc(o.who)}`, who: o.who, goBack: () => render(), give: o.want, get: o.give, coin: o.give_coins || o.want_coins, ask: o.give_coins > 0, twoWay: true, note: true, sendTxt: "Send counter",
+        loadGet: async q => { const l = await theirs(o.who, q); held.filter(c => !q || c.title.toLowerCase().includes(q.toLowerCase())).forEach(c => { const x = l.find(y => y.id === c.id); if (x) x.owners = [...x.owners, c.owner]; else l.unshift({ ...c }); }); return l; },
+        send: x => direct(x, o.who, o.id, `Counter offer sent to ${o.who}.`) }); });
   }
   const ago = t => { const m = Math.max(0, (Date.now() - new Date(t)) / 60000); return m < 1 ? "just now" : m < 60 ? `${Math.floor(m)}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`; };
   const NEWS = { sold: n => `<b>${esc(n.title)}</b> sold to ${n.w} for ${nCoins(n.coins)}.`, offer: n => `${n.w} wants to trade for <b>${esc(n.title)}</b>.`, accepted: n => `${n.w} said yes to your trade for <b>${esc(n.title)}</b>.`, declined: n => `${n.w} turned down your trade for <b>${esc(n.title)}</b>.`, returned: n => `<b>${esc(n.title)}</b> left the market, so your trade came back.` };
   // Both sides of a trade, from the point of view of whoever is looking
-  const names = list => { const n = new Map(); list.forEach(c => n.set(c.title, (n.get(c.title) || 0) + 1)); return [...n].map(([t, k]) => esc(t) + (k > 1 ? ` ×${k}` : "")).join(", "); };
+  const names = list => { const n = new Map(); list.forEach(c => { const k = `${esc(c.title)} <i class="${ownCls(c.owner || 1)}">${ownTxt(c.owner || 1)}</i>`; n.set(k, (n.get(k) || 0) + 1); }); return [...n].map(([t, k]) => t + (k > 1 ? ` ×${k}` : "")).join(", "); };
   const sideHtml = (name, list, coins) => `<div class="mswap"><small>${name}</small>${list.map(thumb).join("")}${coins ? `<span class="mcoins">${list.length ? "+ " : ""}${coinIco}${num(coins)}</span>` : ""}${list.length ? `<p class="mnames">${names(list)}</p>` : ""}</div>`;
-  const tradeHtml = (o, card, sent) => { const theirs = [card, ...o.wants]; return sent ? sideHtml("You give", o.cards, o.coins) + sideHtml("You get", theirs) : sideHtml("You get", o.cards, o.coins) + sideHtml("You give", theirs); };
+  const tradeHtml = (o, card, sent) => { const theirs = [{ ...card, owner: card.owner || o.owner || 1 }, ...o.wants]; return sent ? sideHtml("You give", o.cards, o.coins) + sideHtml("You get", theirs) : sideHtml("You get", o.cards, o.coins) + sideHtml("You give", theirs); };
   async function renderMine() {
     const box = $("packBox"); box.innerHTML = `${head()}${mtabs()}<div id="mkMine"><p class="note">Loading…</p></div>`;
     let d; try { d = await rpc("market_mine"); } catch (e) { if ($("mkMine")) $("mkMine").innerHTML = `<p class="note">Couldn't load your market. ${esc(e.message)}</p>`; return; }
-    packs.news = 0; renderPacksBtn(); const el = $("mkMine"); if (!el) return; box.querySelectorAll(".pdot").forEach(x => x.remove());
-    el.innerHTML = `<h3 class="dayh">On sale <small>${d.selling.length}</small></h3>${d.selling.map(l => `<div class="mline"><div class="mtop">${thumb(l.card)}<div><b>${esc(l.card.title)}</b><p class="mprice">${priceTag(l)}</p></div><button class="btn" data-cancel="${l.id}">Take back</button></div>
-        ${l.offers.map(o => `<div class="moffer"><p><button type="button" class="link" data-who="${esc(o.who)}">${esc(o.who)}</button> wants to trade</p>${tradeHtml(o, l.card)}<div class="mrow"><button class="btn primary" data-yes="${o.id}" data-wants="${o.wants.length}">Accept</button><button class="btn" data-no="${o.id}">No thanks</button></div></div>`).join("")}</div>`).join("") || `<p class="note">Nothing on sale. Open a card in your collection to sell it.</p>`}
+    packs.news = packs.offers; renderPacksBtn(); const el = $("mkMine"); if (!el) return; box.querySelectorAll('[data-tab="market"] .pdot, [data-mview] .pdot').forEach(x => x.remove());
+    el.innerHTML = `<h3 class="dayh">On sale <small>${d.selling.length}</small></h3>${d.selling.map(l => `<div class="mline"><div class="mtop">${thumb(l.card)}<div><b>${esc(l.card.title)}</b><p class="mown ${ownCls(l.owner)}">${ownTxt(l.owner)}</p><p class="mprice">${priceTag(l)}</p></div><button class="btn" data-cancel="${l.id}">Take back</button></div>
+        ${l.offers.map(o => `<div class="moffer"><p><button type="button" class="link" data-who="${esc(o.who)}">${esc(o.who)}</button> wants to trade</p>${tradeHtml(o, { ...l.card, owner: l.owner })}<div class="mrow"><button class="btn primary" data-yes="${o.id}" data-wants="${o.wants.length}">Accept</button><button class="btn" data-no="${o.id}">No thanks</button></div></div>`).join("")}</div>`).join("") || `<p class="note">Nothing on sale. Open a card in your collection to sell it.</p>`}
       ${d.offers.length ? `<h3 class="dayh">Trades you've sent <small>${d.offers.length}</small></h3>${d.offers.map(o => `<div class="mline"><div class="mtop">${thumb(o.card)}<div><b>${esc(o.card.title)}</b><p class="mwho">from ${esc(o.seller)}</p></div><button class="btn" data-withdraw="${o.id}">Take back</button></div>${tradeHtml(o, o.card, true)}</div>`).join("")}` : ""}
       ${d.news.length ? `<h3 class="dayh">What's happened</h3><ul class="mnews">${d.news.map(n => `<li class="${n.fresh ? "fresh" : ""}"><span>${(NEWS[n.kind] || (() => ""))({ ...n, w: n.who ? esc(n.who) : "Someone" })}</span><small>${ago(n.at)}</small></li>`).join("")}</ul>` : ""}`;
     const redo = async () => { await loadPacks(); if (tab === "market" && mk.view === "mine" && $("mkMine")) renderMine(); };
@@ -456,6 +544,10 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   }
 
   // All ten cards, best first. They turn over one by one, saving the best till last
+  // Selling duplicates straight from the opening
+  function quickBtn(b, films, owners, sure) {
+    if (b) twice(b, sure, async () => { const x = await rpc("quick_sell", { p_films: films, p_owners: owners }); snd.buy(); toast(`Sold for ${nCoins(x.got)}.`); b.remove(); gotCoins(x.coins); await loadPacks(); const e = document.querySelector("#shRes .pcoins b"); if (e) e.textContent = num(packs.coins); });
+  }
   function tenResult(run, r, back) {
     const el = $("packShow"), g = window.gsap, res = $("shRes"), list = r.all, fresh = list.filter(x => !x.dup).length, anim = g && !calm() && back;
     el.className = `pshow done ten t-${r.card.tier}`; el.onclick = null; ["shSkip", "shGl", "shRip", "shCard", "shLead"].forEach(i => $(i).classList.add("hide")); $("shOver").innerHTML = ""; el.querySelectorAll(".scosmos").forEach(x => x.remove());
@@ -463,10 +555,11 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (run.skip || !run.heard) { snd.reveal(r.card.tier); if (r.card.tier === "legend" || r.card.tier === "mythic") confetti(); }
     const sum = TIERS.map(([k, n]) => [list.filter(x => x.card.tier === k).length, n]).filter(x => x[0]).map(([c, n]) => `${c} ${n}`).join(", ");
     shown = Date.now(); res.className = "sres sten";
+    const spare = list.filter(x => x.dup && !["legend", "mythic"].includes(x.card.tier)), worth = spare.reduce((a, x) => a + x.quick, 0);
     res.innerHTML = `<div class="tentop"><h2>Your 10 cards</h2><p class="note" aria-live="polite">${sum}. ${fresh === 10 ? "All new" : fresh ? `${fresh} new` : "You had them all already"}.</p></div>
       <div class="tengrid">${list.map(x => `<div class="tencard"><div class="tenturn">${anim ? `<span class="tenback" style="background-image:url(${back})"></span>` : ""}${cardHtml(x.card, `data-film="${x.card.id}"`)}</div>${x.dup ? "" : `<i class="tennew">New</i>`}</div>`).join("")}</div>
-      <div class="pacts">${packBtns(true)}<button class="btn" data-home>Collection</button></div><p class="pcoins low">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>`;
-    res.scrollTop = 0;
+      <div class="pacts">${packBtns(true)}${spare.length ? `<button class="btn" id="resQuick">Quick sell ${spare.length} duplicate${spare.length === 1 ? "" : "s"} for ${coinIco}${num(worth)}</button>` : ""}<button class="btn" data-home>Collection</button></div><p class="pcoins low">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>`;
+    res.scrollTop = 0; quickBtn($("resQuick"), spare.map(x => x.card.id), spare.map(() => 1), `Tap again to sell for ${coinIco}${num(worth)}`);
     if (anim) {
       const turns = [...res.querySelectorAll(".tenturn")].reverse(), tl = g.timeline(); run.kill.push(() => tl.kill());
       g.set(turns, { rotateY: 180 }); g.set(".tennew", { scale: 0 }); tl.from(".tencard", { y: 40, opacity: 0, duration: .35, stagger: .03, ease: "power2.out" }, 0);
@@ -488,8 +581,9 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (run.heard && !run.skip) snd.settle(r.dup); else snd.reveal(c.tier);
     if (run.skip && (c.tier === "legend" || c.tier === "mythic")) confetti();
     const res = $("shRes"); shown = Date.now(); res.classList.remove("hide");
-    res.innerHTML = `<div aria-live="polite"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note">${r.dup ? `You now have ${r.copies} of these. Keep them, or sell one.` : "New card. It's in your collection."}</p></div>
-      <div class="pacts">${packBtns(true)}<div class="mrow"><button class="btn" data-sell>Sell or trade</button><button class="btn" data-home>Collection</button></div></div><p class="pcoins low">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>`;
+    res.innerHTML = `<div aria-live="polite"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note">${r.dup ? `You already have this one, so it's in your duplicates.` : "New card. It's in your collection."}</p></div>
+      <div class="pacts">${packBtns(true)}${r.dup ? `<button class="btn" id="resQuick">Quick sell for ${coinIco}${num(r.quick)}</button>` : ""}<div class="mrow"><button class="btn" data-sell>Sell or trade</button><button class="btn" data-home>Collection</button></div></div><p class="pcoins low">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>`;
+    quickBtn($("resQuick"), [c.id], [1], `Tap again to sell for ${coinIco}${num(r.quick)}`);
     res.onclick = e => {
       if (Date.now() - shown < 450) return; // a late tap to skip mustn't press what's just appeared
       const o = e.target.closest("[data-open]"); if (o) { o.disabled = true; openPack(o.dataset.open); return; }
@@ -505,7 +599,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   async function openPacks() {
     if (!navigator.onLine) { toast("Film packs need the internet."); return; }
     tab = "packs"; tier = null; query = ""; mk.view = "browse"; mk.film = null;
-    if (getMe()) { await loadPacks(); if (!packs) { toast("Couldn't load your packs. Try again in a moment."); return; } if (packs.news) mk.view = "mine"; }
+    if (getMe()) { await loadPacks(); if (!packs) { toast("Couldn't load your packs. Try again in a moment."); return; } if (packs.offers) tab = "offers"; else if (packs.news) { tab = "market"; mk.view = "mine"; } dup.on = false; }
     closeAll(); $("packOv").classList.remove("hide"); render(); $("packBox").scrollTop = 0; snd.warm();
   }
   $("packsBtn").onclick = () => { sfx.join(); openPacks(); };
@@ -516,9 +610,10 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     else if (m = on("open")) { m.disabled = true; openPack(m.dataset.open); }
     else if (t.closest(".pstage") && $("packCv")) { const b = box.querySelector("[data-open]:not(:disabled)"); if (b) b.click(); }
     else if (m = on("kind")) choose(m.dataset.kind);
-    else if (m = on("tab")) { snd.tab(); tab = m.dataset.tab; if (tab === "market") mk.view = packs.news ? "mine" : "browse"; render(); box.scrollTop = 0; }
+    else if (m = on("tab")) { snd.tab(); tab = m.dataset.tab; if (tab === "market") mk.view = packs.news > packs.offers ? "mine" : "browse"; dup.on = false; render(); box.scrollTop = 0; }
     else if (m = on("mview")) { snd.tab(); tab = "market"; mk.view = m.dataset.mview; render(); }
     else if (m = on("tier")) { snd.tab(); tier = m.dataset.tier || null; m.parentNode.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === m)); loadCards(0); }
+    else if (m = on("dups")) { snd.tab(); dup.on = !!m.dataset.dups; render(); }
     else if (m = on("card")) { snd.lift(); const c = cards.get(+m.dataset.card); if (c) ownCard(c); }
     else if (m = on("listing")) { snd.lift(); const l = listings.get(+m.dataset.listing); if (l) listing(l); }
     else if (m = on("back")) { snd.put(); tab = m.dataset.back; render(); }
@@ -532,5 +627,5 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   document.addEventListener("keydown", e => { if (e.key === "Escape" && show && $("filmOv").classList.contains("hide")) { e.stopImmediatePropagation(); endShow(); render(); } }, true);
   new MutationObserver(() => { if ($("packOv").classList.contains("hide")) { stopIdle(); endShow(); } }).observe($("packOv"), { attributes: true, attributeFilter: ["class"] });
 
-  return { loadPacks, renderPacksBtn, openPacks, checkFree, gotCoins, canBuy, coinIco, nCoins };
+  return { profileCards, loadPacks, renderPacksBtn, openPacks, checkFree, gotCoins, canBuy, coinIco, nCoins };
 }

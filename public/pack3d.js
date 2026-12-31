@@ -275,7 +275,7 @@ const backs = {};
 export async function rarityBack(tier) {
   if (backs[tier]) return backs[tier];
   try { await Promise.all([document.fonts.load('60px "Italiana"'), document.fonts.load('60px "Bebas Neue"')]); } catch (e) {}
-  const B = BACK[tier] || BACK.bronze, w = 750, h = 1200, [c, x] = mk(w, h), cx = w / 2, cy = 520;
+  const B = BACK[tier] || BACK.bronze, w = 750, h = 1200, [c, x] = mk(w, h), cx = w / 2, cy = 432;
   const g = x.createRadialGradient(cx, cy, 30, cx, cy, 800); g.addColorStop(0, B.in); g.addColorStop(1, B.out); x.fillStyle = g; x.fillRect(0, 0, w, h);
   if (tier === "mythic") { const m = x.createLinearGradient(0, 0, w, h); ["#ff7ac8", "#8d5bff", "#35b6ff", "#4fe3b8", "#ffd36b", "#ff7ac8"].forEach((k, i) => m.addColorStop(i / 5, k)); x.globalAlpha = .5; x.fillStyle = m; x.fillRect(0, 0, w, h); x.globalAlpha = 1; }
   // the pattern, inside the frame
@@ -294,9 +294,11 @@ export async function rarityBack(tier) {
   x.beginPath(); x.arc(cx, cy, 226, 0, 7); x.fillStyle = B.plate; x.fill(); x.lineWidth = 9; x.stroke(); x.beginPath(); x.arc(cx, cy, 208, 0, 7); x.lineWidth = 2; x.stroke();
   x.fillStyle = B.line; for (let i = 0; i < 44; i++) { const t = i / 44 * Math.PI * 2; x.beginPath(); x.arc(cx + Math.cos(t) * 193, cy + Math.sin(t) * 193, 4, 0, 7); x.fill(); }
   star(x, cx, cy + 8, 168, B.light, B.dark);
-  deco(x, 84, 800, w - 84, 962, 20); x.fillStyle = B.plate; x.fill(); x.lineWidth = 7; x.stroke(); deco(x, 98, 814, w - 98, 948, 16); x.lineWidth = 2; x.stroke();
-  x.fillStyle = B.light; x.textBaseline = "middle"; x.font = "400 118px Italiana, Georgia, serif"; spaced(x, "FIDELIO", cx, 886, 14); // thickened a little, as the letters are very fine at card size
-  x.strokeStyle = B.light; x.lineWidth = 2.5; { const w0 = [..."FIDELIO"].map(k => x.measureText(k).width); let q = cx - (w0.reduce((a, b) => a + b, 0) + 84) / 2; [..."FIDELIO"].forEach((k, i) => { x.strokeText(k, q, 886); q += w0[i] + 14; }); } x.strokeStyle = B.line;
-  const t = tier.toUpperCase(); x.font = '400 54px "Bebas Neue", Impact, sans-serif'; const tw = x.measureText(t).width + t.length * 12 + 64; deco(x, cx - tw / 2, 1004, cx + tw / 2, 1078, 12); x.fillStyle = B.plate; x.fill(); x.lineWidth = 4; x.stroke(); x.fillStyle = B.line; spaced(x, t, cx, 1044, 12);
+  deco(x, 84, 690, w - 84, 852, 20); x.fillStyle = B.plate; x.fill(); x.lineWidth = 7; x.stroke(); deco(x, 98, 704, w - 98, 838, 16); x.lineWidth = 2; x.stroke();
+  x.fillStyle = B.light; x.textBaseline = "middle"; x.font = "400 118px Italiana, Georgia, serif"; spaced(x, "FIDELIO", cx, 776, 14); // thickened a little, as the letters are very fine at card size
+  x.strokeStyle = B.light; x.lineWidth = 2.5; { const w0 = [..."FIDELIO"].map(k => x.measureText(k).width); let q = cx - (w0.reduce((a, b) => a + b, 0) + 84) / 2; [..."FIDELIO"].forEach((k, i) => { x.strokeText(k, q, 776); q += w0[i] + 14; }); } x.strokeStyle = B.line;
+  const t = tier.toUpperCase(); x.font = '400 54px "Bebas Neue", Impact, sans-serif'; const tw = x.measureText(t).width + t.length * 12 + 64; deco(x, cx - tw / 2, 880, cx + tw / 2, 954, 12); x.fillStyle = B.plate; x.fill(); x.lineWidth = 4; x.stroke(); x.fillStyle = B.line; spaced(x, t, cx, 920, 12);
+  // a dark plate for the owner number, which goes on top as text
+  deco(x, 100, 994, w - 100, 1112, 16); x.fillStyle = B.plate; x.fill(); x.lineWidth = 4; x.stroke();
   return backs[tier] = c.toDataURL("image/jpeg", .9);
 }
