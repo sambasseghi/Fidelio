@@ -12,6 +12,7 @@ insert into film_names (film_id, name, prio, source) values
   (454640, 'Angry Birds 2', 0, 'admin'),
   (1300926, 'Angry Birds 3', 0, 'admin')
 on conflict do nothing;
+update film_names set prio = 0, source = 'admin' where film_id = 153518 and name = 'Angry Birds'; -- it was a TMDB name, now kept for good
 -- Birds of Prey should mean the Harley Quinn film, not the little known 1968 one
 update film_names set prio = 0, source = 'admin' where film_id = 495764 and key = 'birdsofprey';
 -- Films with a person or brand in front of a title another film also has. The short title now counts as
