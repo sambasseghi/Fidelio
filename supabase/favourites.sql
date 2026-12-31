@@ -37,7 +37,8 @@ declare s text := lower(btrim(p_q)); l text; r json;
 begin
   if auth.uid() is null or coalesce(char_length(s), 0) not between 1 and 80 then return '[]'::json; end if;
   l := replace(replace(replace(s, '\', '\\'), '%', '\%'), '_', '\_');
-  with ids as (select id from films where lower(title) like '%' || l || '%' union select film_id from film_names where lower(name) like l || '%'),
+  -- one or two letters: only how titles start, as nearly every title has them somewhere
+  with ids as (select id from films where lower(title) like case when char_length(s) < 3 then '' else '%' end || l || '%' union select film_id from film_names where lower(name) like l || '%'),
   hit as (
     select f.id, f.title, f.year, f.poster, f.votes,
       case when lower(f.title) in (s, 'the ' || s) or exists (select 1 from film_names n where n.film_id = f.id and lower(n.name) = s) then 2
