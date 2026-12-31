@@ -11,6 +11,26 @@ const LOOK = {
   blue: { top: "#10226f", mid: "#2349d6", low: "#0a1346", ray: "rgba(240,200,104,.75)", dim: "rgba(3,8,44,.42)", disc: "#070f38", plate: "#070b20", trim: "#f0c868", light: "#ffe9ae", dark: "#b98a2c", foot: "rgba(255,236,190,.88)", name: "ROYAL PACK", small: "SILVER OR BETTER INSIDE" },
   gold: { metal: 1, top: "#b9751a", mid: "#eeb040", low: "#8a500c", ray: "rgba(255,222,140,.85)", dim: "rgba(110,58,4,.42)", disc: "#1c1005", plate: "#1a0f05", trim: "#4a2a06", light: "#fff0bd", dark: "#cf9327", foot: "rgba(62,34,4,.95)", name: "GOLD PACK", small: "GOLD OR BETTER INSIDE" },
 };
+// The weekly packs: three colours each and a picture in place of the star
+const themed = (key, name, top, mid, low, art) => { LOOK[`theme:${key}`] = { ...LOOK.green, top, mid, low, ray: "rgba(240,200,104,.6)", dim: "rgba(0,0,0,.3)", disc: low, plate: "#0c0a0a", name, small: "THEMED FILM CARD INSIDE", art }; };
+themed("christmas", "CHRISTMAS PACK", "#0b4a2c", "#a3182a", "#4a0713", "M12 1.500l5 6h-2.500l4 5H15l5 6h-6.500v3h-3v-3H4l5-6H5.500l4-5H7z");
+themed("halloween", "HALLOWEEN PACK", "#2a1140", "#d4600f", "#1c0a2b", "M12 2.500A7.500 7.500 0 0 0 4.500 10v11.500L7 19.500l2.500 2 2.500-2 2.500 2 2.500-2 2.500 2V10A7.500 7.500 0 0 0 12 2.500zM9 8.500a1.500 2 0 1 0 0 4 1.500 2 0 0 0 0-4zM15 8.500a1.500 2 0 1 0 0 4 1.500 2 0 0 0 0-4z");
+themed("valentine", "VALENTINE PACK", "#7d1240", "#d93a70", "#520a2a", "M12 21C5 15.500 2 12 2 8.200A5.200 5.200 0 0 1 12 5.800 5.200 5.200 0 0 1 22 8.200C22 12 19 15.500 12 21z");
+themed("oscars", "AWARDS PACK", "#2a1c06", "#8a6414", "#1a1004", "M6 2.500h12v2h4V8a4.500 4.500 0 0 1-4.800 4.300A6 6 0 0 1 13.500 15v3H17v3.500H7V18h3.500v-3a6 6 0 0 1-3.700-2.700A4.500 4.500 0 0 1 2 8V4.500h4zM4 6.500V8a2.500 2.500 0 0 0 2 2.400V6.500zM20 6.500h-2v3.900A2.500 2.500 0 0 0 20 8z");
+themed("scifi", "SCI-FI PACK", "#06283a", "#0f8a9c", "#041a2b", "M12 1.500c4 3 5.300 7 5.300 11.500l3.200 4v4l-5.500-2.500H9L3.500 21v-4l3.200-4c0-4.500 1.300-8.500 5.300-11.500zM12 7.500a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400z");
+themed("animation", "ANIMATION PACK", "#9c3a0c", "#f0862a", "#5e1f08", "M12 2.500a9.500 9.500 0 1 0 0 19c1.700 0 2.200-1.200 1.700-2.400-.6-1.500.3-2.800 1.900-2.800h2.200a3.900 3.900 0 0 0 3.700-4C21.500 6.500 17.200 2.500 12 2.500zM7 10a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3zM10 5.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3zM15 5.800a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3z");
+themed("eighties", "80S PACK", "#3a0f6b", "#d12a93", "#1c0840", "M3.500 5h17A1.500 1.500 0 0 1 22 6.500v11a1.500 1.500 0 0 1-1.500 1.500h-2.300l-1.400-2.500H7.200L5.800 19H3.500A1.500 1.500 0 0 1 2 17.500v-11A1.500 1.500 0 0 1 3.500 5zM7.500 8.500a2.600 2.600 0 1 0 0 5.200 2.600 2.600 0 0 0 0-5.200zM16.500 8.500a2.600 2.600 0 1 0 0 5.200 2.600 2.600 0 0 0 0-5.200z");
+themed("crime", "CRIME PACK", "#2b1a12", "#7a4a2a", "#170c08", "M10 2a8 8 0 1 0 4.700 14.500l5 5 2.300-2.300-5-5A8 8 0 0 0 10 2zM10 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10z");
+themed("marvel", "MARVEL FILMS PACK", "#6e0a12", "#d4202a", "#3a050a", "M1.500 8C5.500 5.500 9 6.500 12 8.500 15 6.500 18.500 5.500 22.500 8c0 6.500-3 9.500-6.300 9.500-2.200 0-3-2-4.200-3-1.200 1-2 3-4.200 3C4.500 17.500 1.500 14.500 1.500 8zM5.500 10.500c.5 2 2 3 4.500 2.500-.8-1.800-2.300-2.600-4.500-2.500zM18.500 10.500c-2.200-.1-3.700.7-4.500 2.500 2.500.5 4-.5 4.500-2.500z");
+themed("comedy", "COMEDY PACK", "#a86a04", "#f2b41c", "#6b3f04", "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8.500 7.500a1.500 1.800 0 1 1 0 3.600 1.500 1.800 0 0 1 0-3.600zM15.500 7.500a1.500 1.800 0 1 1 0 3.600 1.500 1.800 0 0 1 0-3.600zM6 13.500h12a6 6 0 0 1-12 0z");
+themed("world", "WORLD CINEMA PACK", "#063f3a", "#12806a", "#042422", "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM11 4.500v6H8.200c.2-2.700 1.200-5 2.800-6zM13 4.500c1.600 1 2.600 3.300 2.800 6H13zM6.200 10.500H4.200a8 8 0 0 1 3.300-5c-.7 1.400-1.200 3.100-1.300 5zM17.800 10.500c-.1-1.900-.6-3.600-1.300-5a8 8 0 0 1 3.300 5zM4.200 13h2c.1 1.900.6 3.600 1.300 5a8 8 0 0 1-3.300-5zM8.200 13H11v6.500c-1.600-1-2.600-3.500-2.800-6.500zM13 19.500V13h2.800c-.2 3-1.200 5.500-2.800 6.500zM16.500 18c.7-1.400 1.200-3.100 1.300-5h2a8 8 0 0 1-3.300 5z");
+themed("nineties", "90S PACK", "#152a6e", "#6a48d6", "#0c1440", "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z");
+themed("western", "WESTERN PACK", "#6b2c0c", "#c4702a", "#3d1606", "M8 5.500c1-2.300 2.500-1.500 4-.7 1.500-.8 3-1.600 4 .7l1.500 7.500c2-.3 3.700-1 5-2.200.3 4.700-4.500 7.700-10.500 7.700S1.200 15.500 1.500 10.800C2.800 12 4.500 12.700 6.500 13z");
+themed("dc", "DC FILMS PACK", "#0b1e4f", "#1f5cc4", "#060f2c", "M13.500 1.500L4.500 13.500H11L9 22.500l10.500-13H13z");
+themed("fantasy", "FANTASY PACK", "#1c3d10", "#5b8f24", "#0f2408", "M2.500 7l5 4.200L12 3.500l4.500 7.700 5-4.200-2 10h-15zM4.500 18.500h15V21h-15z");
+themed("noir", "NOIR PACK", "#101114", "#4a4e58", "#08080a", "M14.500 2a10 10 0 1 0 7.300 14.500A9 9 0 0 1 14.500 2z");
+themed("billion", "BILLION PACK", "#0a3d1c", "#22883f", "#052411", "M6 3.500h12l4.500 6.500L12 21.500 1.500 10zM8 5.500l-3 4.300h3.800zM16 5.500l-.8 4.300H19z");
+themed("mystery", "MYSTERY PACK", "#22103f", "#6a35a8", "#130724", "M12 2a6.500 6.500 0 0 0-3.300 12.100L6.500 22h11l-2.200-7.900A6.500 6.500 0 0 0 12 2z");
 const star = (x, cx, cy, r, light, dark) => {
   for (let i = 0; i < 10; i++) {
     const a = -Math.PI / 2 + i * Math.PI / 5, b = a + Math.PI / 5, ra = i % 2 ? r * .4 : r, rb = i % 2 ? r : r * .4;
@@ -31,7 +51,7 @@ const mk = (w, h) => { const c = document.createElement("canvas"); c.width = w; 
 
 export async function packArt(kind = "red") {
   if (artCache.has(kind)) return artCache.get(kind);
-  const L = LOOK[kind], base = L.metal ? "#fff" : "#000", line = L.metal ? "#222" : "#fff";
+  const L = LOOK[kind] || LOOK.red, base = L.metal ? "#fff" : "#000", line = L.metal ? "#222" : "#fff";
   try { await Promise.all([document.fonts.load('60px "Italiana"'), document.fonts.load('60px "Bebas Neue"')]); } catch (e) {}
   const w = 1024, h = 1576, [c, x] = mk(w, h), [m, y] = mk(w, h), cx = w / 2, cy = 690;
   // the main colour
@@ -57,7 +77,10 @@ export async function packArt(kind = "red") {
   y.beginPath(); y.arc(cx, cy, 250, 0, 7); y.fillStyle = "#000"; y.fill();
   shiny((k, f) => { k.strokeStyle = f; k.lineWidth = 10; k.beginPath(); k.arc(cx, cy, 250, 0, 7); k.stroke(); k.lineWidth = 3; k.beginPath(); k.arc(cx, cy, 266, 0, 7); k.stroke();
     k.fillStyle = f; for (let i = 0; i < 36; i++) { const a = i / 36 * Math.PI * 2; k.beginPath(); k.arc(cx + Math.cos(a) * 232, cy + Math.sin(a) * 232, 5.5, 0, 7); k.fill(); } });
-  star(x, cx, cy + 10, 206, L.light, L.dark); star(y, cx, cy + 10, 206, "#fff", "#ddd");
+  if (L.art) {
+    const path = new Path2D(L.art), k = 14.5, fill = x.createLinearGradient(0, 0, 24, 24); fill.addColorStop(0, L.light); fill.addColorStop(.55, L.trim); fill.addColorStop(1, L.dark);
+    [[x, fill], [y, "#fff"]].forEach(([c, f]) => { c.save(); c.translate(cx - 12 * k, cy - 12 * k); c.scale(k, k); c.fillStyle = f; c.fill(path, "evenodd"); c.restore(); });
+  } else { star(x, cx, cy + 10, 206, L.light, L.dark); star(y, cx, cy + 10, 206, "#fff", "#ddd"); }
   // name plate
   const py = 1010;
   x.save(); x.shadowColor = "rgba(10,0,2,.9)"; x.shadowBlur = 40; x.shadowOffsetY = 12; x.fillStyle = L.plate; deco(x, 120, py, w - 120, py + 214, 16); x.fill(); x.restore();

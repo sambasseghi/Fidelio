@@ -363,3 +363,11 @@ revoke execute on function public.exchange_cards(text, bigint[], int[]), public.
 grant execute on function public.exchange_cards(text, bigint[], int[]), public.my_sets(text, text, int, int), public.set_cards(text), public.claim_set(text), public.set_showcase(bigint, boolean), public.player_showcase(text),
   public.auction_start(bigint, int, int, int), public.auction_bid(bigint, int), public.auction_cancel(bigint), public.auctions_browse(text, text, text, text, int, bigint) to authenticated;
 grant execute on function public.player_showcase(text) to anon;
+
+-- Cards sorted by franchise or director say who owned each copy too, so a shiny one shows
+do $$ declare d text := pg_get_functiondef('public.my_card_groups(text, text, text, int, int)'::regprocedure);
+begin
+  if d !~ '''owners''' then
+    execute replace(replace(d, 'c.copies, case when', 'c.copies, c.owners, case when'), '''copies'', x.copies)', '''copies'', x.copies, ''owners'', x.owners)');
+  end if;
+end $$;
