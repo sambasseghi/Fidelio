@@ -562,10 +562,19 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   }
 
   // All ten cards, best first. They turn over one by one, saving the best till last
-  // Selling duplicates straight from the opening
-  function quickBtn(b, films, owners, sure, kept = false) {
-    if (b) twice(b, sure, async () => { const x = await rpc("quick_sell_cards", { p_films: films, p_owners: owners, p_kept: kept }); snd.buy(); toast(`Sold for ${nCoins(x.got)}.`); b.remove(); if (kept) { const s = document.querySelector("#shRes [data-sell]"); if (s) s.remove(); } gotCoins(x.coins); await loadPacks(); const e = document.querySelector("#shRes .pcoins b"); if (e) e.textContent = num(packs.coins); });
+  // Selling straight from the opening. Everything packed is a First Owner copy, and a duplicate always goes before the one in the collection.
+  const lowCoins = () => `<p class="pcoins low">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>`;
+  async function quickPacked(films, kept) { const x = await rpc("quick_sell_cards", { p_films: films, p_owners: films.map(() => 1), p_kept: kept }); snd.buy(); gotCoins(x.coins); await loadPacks(); return x.got; }
+  function listPanel(box, c, goBack, done) {
+    box.innerHTML = `<form class="rform" novalidate><label for="rPrice">Your price in coins <small id="rInfo">&nbsp;</small></label><div class="mrow"><input id="rPrice" type="number" inputmode="numeric" min="1" max="5000000" step="1" placeholder="100" autocomplete="off"><button class="btn primary">List it</button></div>
+      <button type="button" class="btn" id="rTrades">Trades only, no price</button><button type="button" class="btn" id="rBack">Back</button></form>`;
+    const f = box.firstChild, list = async price => { f.querySelectorAll("button").forEach(b => b.disabled = true); try { await rpc("market_list", { p_film: c.id, p_price: price, p_owner: 1 }); snd.list(); await loadPacks(); done(price); } catch (e) { toast(isNetErr(e) ? "You lost connection. Check your market before trying again." : e.message); f.querySelectorAll("button").forEach(b => b.disabled = false); } };
+    f.onsubmit = e => { e.preventDefault(); const v = Math.round(+$("rPrice").value); if (!(v >= 1 && v <= 5000000)) { toast("Pick a price from 1 to 5,000,000 coins."); $("rPrice").focus(); return; } list(v); };
+    $("rTrades").onclick = () => list(null); $("rBack").onclick = () => { snd.put(); goBack(); };
+    rpc("market_price", { p_film: c.id }).then(p => { if (!f.isConnected) return; $("rInfo").textContent = p.low ? `Cheapest now: ${num(p.low)}` : p.last ? `Last sold for ${num(p.last)}` : "None for sale yet"; if (p.low || p.last) $("rPrice").placeholder = p.low || p.last; }).catch(() => {});
+    if (matchMedia("(hover: hover)").matches) $("rPrice").focus({ preventScroll: true });
   }
+  const listedTxt = price => price ? `On the market for ${nCoins(price)}.` : "On the market for trades.";
   function tenResult(run, r, back) {
     const el = $("packShow"), g = window.gsap, res = $("shRes"), list = r.all, fresh = list.filter(x => !x.dup).length, anim = g && !calm() && back;
     el.className = `pshow done ten t-${r.card.tier}`; el.onclick = null; ["shSkip", "shGl", "shRip", "shCard", "shLead"].forEach(i => $(i).classList.add("hide")); $("shOver").innerHTML = ""; el.querySelectorAll(".scosmos").forEach(x => x.remove());
@@ -573,11 +582,28 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (run.skip || !run.heard) { snd.reveal(r.card.tier); if (r.card.tier === "legend" || r.card.tier === "mythic") confetti(); }
     const sum = TIERS.map(([k, n]) => [list.filter(x => x.card.tier === k).length, n]).filter(x => x[0]).map(([c, n]) => `${c} ${n}`).join(", ");
     shown = Date.now(); res.className = "sres sten";
-    const spare = list.filter(x => x.dup && !["legend", "mythic"].includes(x.card.tier)), worth = spare.reduce((a, x) => a + x.quick, 0);
     res.innerHTML = `<div class="tentop"><h2>Your 10 cards</h2><p class="note" aria-live="polite">${sum}. ${fresh === 10 ? "All new" : fresh ? `${fresh} new` : "You had them all already"}.</p></div>
-      <div class="tengrid">${list.map(x => `<div class="tencard"><div class="tenturn">${anim ? `<span class="tenback" style="background-image:url(${back})"></span>` : ""}${cardHtml(x.card, `data-film="${x.card.id}"`)}</div>${x.dup ? "" : `<i class="tennew">New</i>`}</div>`).join("")}</div>
-      <div class="pacts">${packBtns(true)}${spare.length ? `<button class="btn" id="resQuick">Quick sell ${spare.length} duplicate${spare.length === 1 ? "" : "s"} for ${coinIco}${num(worth)}</button>` : ""}<button class="btn" data-home>Collection</button></div><p class="pcoins low">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>`;
-    res.scrollTop = 0; quickBtn($("resQuick"), spare.map(x => x.card.id), spare.map(() => 1), `Tap again to sell for ${coinIco}${num(worth)}`);
+      <div class="tengrid">${list.map((x, i) => `<div class="tencard"><div class="tenturn">${anim ? `<span class="tenback" style="background-image:url(${back})"></span>` : ""}${cardHtml(x.card, `data-ten="${i}"`)}</div>${x.dup ? "" : `<i class="tennew">New</i>`}</div>`).join("")}</div>
+      <div class="pacts" id="tenActs"></div><div id="tenCoins"></div>`;
+    res.scrollTop = 0;
+    // how many of each film they have now, so the right copy goes
+    const have = new Map(); list.forEach(x => have.set(x.card.id, Math.max(have.get(x.card.id) || 0, x.copies))); let at = -1;
+    const acts = $("tenActs"), tiles = [...res.querySelectorAll(".tencard")];
+    const spares = () => { const h = new Map(have); return list.filter(x => { if (x.gone || !x.dup || ["legend", "mythic"].includes(x.card.tier) || h.get(x.card.id) < 2) return false; h.set(x.card.id, h.get(x.card.id) - 1); return true; }); };
+    const gone = (x, txt) => { x.gone = txt; have.set(x.card.id, have.get(x.card.id) - 1); const t = tiles[list.indexOf(x)]; t.classList.add("gone"); t.insertAdjacentHTML("beforeend", `<b class="tenstamp">${txt}</b>`); };
+    const main = () => {
+      at = -1; tiles.forEach(t => t.classList.remove("on")); const sp = spares(), worth = sp.reduce((a, x) => a + x.quick, 0);
+      acts.innerHTML = `<p class="note tentip">Tap a card to list or quick sell it.</p>${packBtns(true)}${sp.length ? `<button class="btn" id="resQuick">Quick sell ${sp.length} duplicate${sp.length === 1 ? "" : "s"} for ${coinIco}${num(worth)}</button>` : ""}<button class="btn" data-home>Collection</button>`; $("tenCoins").innerHTML = lowCoins();
+      if (sp.length) twice($("resQuick"), `Tap again to sell for ${coinIco}${num(worth)}`, async () => { const got = await quickPacked(sp.map(x => x.card.id), false); sp.forEach(x => gone(x, "Sold")); toast(`Sold for ${nCoins(got)}.`); main(); });
+    };
+    const one = i => {
+      const x = list[i], c = x.card; at = i; tiles.forEach((t, k) => t.classList.toggle("on", k === i));
+      acts.innerHTML = `<p class="tenname"><b>${esc(c.title)}</b> <span class="t-${c.tier}">${TIER_NAME[c.tier]}</span><small>${x.gone ? (x.gone === "Sold" ? "You've sold this one." : "It's on the market.") : x.dup ? "In your duplicates" : "In your collection"}</small></p>${x.gone ? "" : `<button class="btn primary" id="tenList">List on the market</button><button class="btn" id="tenQuick">Quick sell for ${coinIco}${num(x.quick)}</button>`}<button class="btn" data-film="${c.id}">About this film</button><button class="btn" id="tenBack">Done</button>`;
+      $("tenBack").onclick = () => { snd.put(); main(); }; acts.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" }); if (x.gone) return;
+      $("tenList").onclick = () => { snd.lift(); listPanel(acts, c, () => one(i), price => { gone(x, "Listed"); toast(`${c.title}: ${listedTxt(price).toLowerCase()}`); main(); }); acts.scrollIntoView({ block: "nearest" }); };
+      twice($("tenQuick"), `Tap again to sell for ${coinIco}${num(x.quick)}`, async () => { const got = await quickPacked([c.id], have.get(c.id) < 2); gone(x, "Sold"); toast(`Sold for ${nCoins(got)}.`); main(); });
+    };
+    main();
     if (anim) {
       const turns = [...res.querySelectorAll(".tenturn")].reverse(), tl = g.timeline(); run.kill.push(() => tl.kill());
       g.set(turns, { rotateY: 180 }); g.set(".tennew", { scale: 0 }); tl.from(".tencard", { y: 40, opacity: 0, duration: .35, stagger: .03, ease: "power2.out" }, 0);
@@ -585,8 +611,8 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     }
     res.onclick = e => {
       if (Date.now() - shown < 450) return;
-      const o = e.target.closest("[data-open]"), f = e.target.closest("[data-film]"); if (o) { o.disabled = true; openPack(o.dataset.open); return; }
-      if (f) openFilm(+f.dataset.film, f.querySelector("img")); else if (e.target.closest("[data-home]")) { snd.put(); endShow(); tab = "cards"; tier = null; query = ""; render(); $("packBox").scrollTop = 0; }
+      const o = e.target.closest("[data-open]"), f = e.target.closest("[data-film]"), k = e.target.closest("[data-ten]"); if (o) { o.disabled = true; openPack(o.dataset.open); return; }
+      if (k) { if (at === +k.dataset.ten) { snd.put(); main(); } else { snd.lift(); one(+k.dataset.ten); } } else if (f) openFilm(+f.dataset.film, f.querySelector("img")); else if (e.target.closest("[data-home]")) { snd.put(); endShow(); tab = "cards"; tier = null; query = ""; render(); $("packBox").scrollTop = 0; }
       e.stopPropagation();
     };
   }
@@ -599,13 +625,18 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (run.heard && !run.skip) snd.settle(r.dup); else snd.reveal(c.tier);
     if (run.skip && (c.tier === "legend" || c.tier === "mythic")) confetti();
     const res = $("shRes"); shown = Date.now(); res.classList.remove("hide");
-    res.innerHTML = `<div aria-live="polite"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note">${r.dup ? `You already have this one, so it's in your duplicates.` : "New card. It's in your collection."}</p></div>
-      <div class="pacts">${packBtns(true)}<button class="btn" id="resQuick">Quick sell for ${coinIco}${num(r.quick)}</button><div class="mrow"><button class="btn" data-sell>Sell or trade</button><button class="btn" data-home>Collection</button></div></div><p class="pcoins low">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>`;
-    quickBtn($("resQuick"), [c.id], [1], `Tap again to sell for ${coinIco}${num(r.quick)}`, !r.dup);
+    res.innerHTML = `<div aria-live="polite"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note">${r.dup ? `You already have this one, so it's in your duplicates.` : "New card. It's in your collection."}</p></div><div class="pacts" id="resActs"></div><div id="resCoins"></div>`;
+    const acts = $("resActs"), note = res.querySelector(".note");
+    const main = sell => {
+      acts.innerHTML = `${packBtns(true)}${sell ? `<button class="btn" id="resList">List on market</button><button class="btn" id="resQuick">Quick sell for ${coinIco}${num(r.quick)}</button>` : ""}<button class="btn" data-home>Collection</button>`; $("resCoins").innerHTML = lowCoins(); if (!sell) return;
+      $("resList").onclick = () => { snd.lift(); $("resCoins").innerHTML = ""; listPanel(acts, c, () => main(true), price => { note.textContent = listedTxt(price); main(false); }); };
+      twice($("resQuick"), `Tap again to sell for ${coinIco}${num(r.quick)}`, async () => { const got = await quickPacked([c.id], r.copies < 2); note.textContent = `Sold for ${nCoins(got)}.`; main(false); });
+    };
+    main(true);
     res.onclick = e => {
       if (Date.now() - shown < 450) return; // a late tap to skip mustn't press what's just appeared
       const o = e.target.closest("[data-open]"); if (o) { o.disabled = true; openPack(o.dataset.open); return; }
-      if (e.target.closest("[data-sell]")) { snd.lift(); endShow(); tab = "cards"; ownCard({ ...c, copies: r.copies }); } else if (e.target.closest("[data-home]")) { snd.put(); endShow(); tab = "cards"; tier = null; query = ""; render(); $("packBox").scrollTop = 0; }
+      if (e.target.closest("[data-home]")) { snd.put(); endShow(); tab = "cards"; tier = null; query = ""; render(); $("packBox").scrollTop = 0; }
     };
     cd.onclick = () => { if (Date.now() - shown > 450) openFilm(c.id, cd.querySelector("img")); };
     // the card leans very slightly with the pointer
