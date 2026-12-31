@@ -6,7 +6,11 @@ insert into film_names (film_id, name, prio, source) values
   (1071585, 'Megan 2', 0, 'admin'),
   (1883, 'Malcom X', 0, 'admin'),      -- common misspelling of Malcolm X
   (31414, 'Santantango', 0, 'admin'),  -- common misspellings of Satantango
-  (31414, 'Santatango', 0, 'admin')
+  (31414, 'Santatango', 0, 'admin'),
+  (153518, 'Angry Birds', 0, 'admin'),   -- The Angry Birds Movie, 2 and 3
+  (153518, 'Angry Birds 1', 0, 'admin'),
+  (454640, 'Angry Birds 2', 0, 'admin'),
+  (1300926, 'Angry Birds 3', 0, 'admin')
 on conflict do nothing;
 -- Birds of Prey should mean the Harley Quinn film, not the little known 1968 one
 update film_names set prio = 0, source = 'admin' where film_id = 495764 and key = 'birdsofprey';
