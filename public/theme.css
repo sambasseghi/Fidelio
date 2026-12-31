@@ -848,8 +848,8 @@ html.calm .flip-in { transition: none !important; }
 
 /* ---------- shiny cards ---------- */
 .fcard.shiny { background: linear-gradient(115deg, var(--t2), #ffd0ec 18%, var(--t) 34%, #bfe9ff 50%, var(--t) 66%, #d8ffe6 82%, var(--t2)); box-shadow: 0 0 13px color-mix(in srgb, var(--t) 60%, #fff 20%), 0 5px 12px rgba(0, 0, 0, .45); }
-.foil { position: absolute; inset: 0; z-index: 1; pointer-events: none; mix-blend-mode: color-dodge; opacity: .5; background: repeating-linear-gradient(115deg, rgba(255, 90, 170, .55) 0 7%, rgba(255, 220, 90, .55) 14%, rgba(90, 255, 190, .5) 21%, rgba(90, 180, 255, .6) 28%, rgba(190, 110, 255, .55) 35%, rgba(255, 90, 170, .55) 42%) 30% 0 / 240% 100%; }
-.fcard.big .foil { opacity: .58; animation: foilmove 7s ease-in-out infinite alternate; } @keyframes foilmove { from { background-position: 0 0; } to { background-position: 100% 0; } }
+.foil { position: absolute; inset: 0; z-index: 1; pointer-events: none; mix-blend-mode: hard-light; opacity: .85; background: repeating-linear-gradient(115deg, rgba(255, 90, 170, .55) 0 7%, rgba(255, 220, 90, .55) 14%, rgba(90, 255, 190, .5) 21%, rgba(90, 180, 255, .6) 28%, rgba(190, 110, 255, .55) 35%, rgba(255, 90, 170, .55) 42%) 30% 0 / 240% 100%; }
+.fcard.big .foil { animation: foilmove 7s ease-in-out infinite alternate; } @keyframes foilmove { from { background-position: 0 0; } to { background-position: 100% 0; } }
 .fcard.big.shiny { box-shadow: 0 0 54px color-mix(in srgb, var(--t) 60%, transparent), 0 18px 40px rgba(0, 0, 0, .6); }
 .fct, .fcr, .fcx { z-index: 2; } .shtag { display: block; margin: 0 0 2px; font: 700 14px/1.1 Inter, sans-serif; font-style: normal; background: linear-gradient(90deg, #ffb3dc, #ffe9a3, #a8ffd9, #a9dcff, #dcbcff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .podds .oshiny i { background: linear-gradient(120deg, #ff9ad5, #ffe59a, #9dffd9, #7fd6ff, #c79bff); }
