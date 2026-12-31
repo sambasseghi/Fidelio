@@ -39,10 +39,11 @@ begin
   l := replace(replace(replace(s, '\', '\\'), '%', '\%'), '_', '\_');
   with ids as (select id from films where lower(title) like '%' || l || '%' union select film_id from film_names where lower(name) like l || '%'),
   hit as (
-    select f.id, f.title, f.year, f.poster, f.votes, (lower(f.title) like l || '%' or lower(f.title) like 'the ' || l || '%') b,
-      (lower(f.title) in (s, 'the ' || s) or exists (select 1 from film_names n where n.film_id = f.id and lower(n.name) = s)) e
-    from ids join films f using (id) order by e desc, (e or b) desc, f.votes desc nulls last, f.id limit 12)
-  select coalesce(json_agg(json_build_object('id', id, 'title', title, 'year', year, 'poster', poster) order by e desc, (e or b) desc, votes desc nulls last, id), '[]'::json) into r from hit;
+    select f.id, f.title, f.year, f.poster, f.votes,
+      case when lower(f.title) in (s, 'the ' || s) or exists (select 1 from film_names n where n.film_id = f.id and lower(n.name) = s) then 2
+        when lower(f.title) like l || '%' or lower(f.title) like 'the ' || l || '%' then 1 else 0 end k
+    from ids join films f using (id) order by k desc, f.votes desc nulls last, f.id limit 12)
+  select coalesce(json_agg(json_build_object('id', id, 'title', title, 'year', year, 'poster', poster) order by k desc, votes desc nulls last, id), '[]'::json) into r from hit;
   return r;
 end $$;
 revoke execute on function public.set_favourite(bigint, boolean), public.find_films(text) from public, anon;
