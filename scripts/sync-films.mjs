@@ -132,6 +132,13 @@ function certFor(rd) {
   return null;
 }
 
+// Other posters players can pick for a film: the best rated ones in English or with no words, the usual one first.
+export function postersFor(d) {
+  const ok = (d.images?.posters || []).filter(p => p.file_path && p.width >= 500 && Math.abs(p.aspect_ratio - 2 / 3) < .03)
+    .sort((a, b) => (b.vote_count > 0) - (a.vote_count > 0) || b.vote_average - a.vote_average || b.vote_count - a.vote_count);
+  return [...new Set([d.poster_path, ...ok.map(p => p.file_path)].filter(Boolean))].slice(0, 18);
+}
+
 async function main() {
   if (!TMDB_TOKEN || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     throw new Error("Missing TMDB_TOKEN, SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
@@ -173,7 +180,7 @@ async function main() {
   console.log(`Found ${found.size}. Fetching details…`);
   let done = 0;
   const films = (await pool([...found.keys()], async id => {
-    const d = await tmdb(`/movie/${id}?language=en-US&append_to_response=alternative_titles,release_dates,credits,keywords`);
+    const d = await tmdb(`/movie/${id}?language=en-US&append_to_response=alternative_titles,release_dates,credits,keywords,images&include_image_language=en,null`);
     if (++done % 500 === 0) console.log(`  ${done} done`);
     if (!d || d.adult || !d.title) return null;
     return {
@@ -197,6 +204,7 @@ async function main() {
       collection: d.belongs_to_collection?.name || null,
       companies: (d.production_companies || []).map(c => c.name).slice(0, 8),
       bw: (d.keywords?.keywords || []).some(k => /^black and white$/i.test(k.name)),
+      posters: postersFor(d),
       alt_titles: (d.alternative_titles?.titles || [])
         .filter(t => ["GB", "US"].includes(t.iso_3166_1))
         .map(t => t.title),
@@ -207,6 +215,10 @@ async function main() {
   console.log(`Saving ${films.length} films and ${names.length} names to Supabase…`);
   const now = new Date().toISOString();
   await supabase("films", films.map(f => ({ id: f.id, title: f.title, year: f.year, votes: f.votes, poster: f.poster, overview: f.overview, rating: f.rating, cert: f.cert, runtime: f.runtime, budget: f.budget, revenue: f.revenue, lang: f.lang, genres: f.genres, collection: f.collection, companies: f.companies, bw: f.bw, released: f.released, director: f.director, updated_at: now })), "resolution=merge-duplicates");
+  // the extra posters are a nice to have, so a problem here never stops the films updating
+  const withPosters = films.filter(f => f.posters.length > 1).map(f => ({ film_id: f.id, posters: f.posters }));
+  try { await supabase("film_posters", withPosters, "resolution=merge-duplicates"); console.log(`Saved posters to choose from for ${withPosters.length} films.`); }
+  catch (e) { console.log(`Couldn't save the extra posters: ${e.message}`); }
   await supabase("film_names", names.map(n => ({ ...n, source: "tmdb" })), "resolution=ignore-duplicates", "film_id,name");
   console.log("Updating the film index the site downloads…");
   // Right after a big save the database can be slow, so try a few times before giving up.

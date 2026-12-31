@@ -1341,7 +1341,7 @@ async function openProfile(name) {
   let p;
   try { p = await rpc("get_profile", { p_username: name }); } catch (e) { toast(e.message); return; }
   const b = $("pfBox");
-  b.dataset.name = p.username;
+  b.dataset.name = p.username; pfShown = p;
   let body;
   if (p.stats) {
     body = `<table class="stats"><thead><tr><th>Round</th><th>Best</th><th>Global</th><th>${esc(p.country || "Country")}</th></tr></thead><tbody>`
@@ -1376,10 +1376,10 @@ function drawFavs(p) {
   const el = $("pfFavs"), mine = p.is_me, favs = p.favs || [], left = Math.max(0, 3 - favs.length); if (!el) return;
   const x = `<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>`;
   const slot = mine ? `<div class="fav"><button type="button" class="favp vacant" data-addfav aria-label="Add a favourite film"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Add</span></button></div>` : `<div class="fav"><span class="favp vacant" aria-hidden="true"></span></div>`;
-  el.innerHTML = `<h3>Favourite films</h3><div class="favrow">${favs.map((f, i) => `<div class="fav"><button type="button" class="favp" data-fav="${f.id}" aria-label="About ${esc(f.title)}">${f.poster ? `<img src="${POSTER.replace("w185", "w342")}${esc(f.poster)}" alt="">` : `<span class="favno">${esc(f.title)}</span>`}</button>${mine ? `<button type="button" class="favx" data-unfav="${f.id}" aria-label="Take ${esc(f.title)} off your favourites" title="Take off">${x}</button>` : ""}<i class="favn">${ordinal(i + 1)}</i><span class="favt">${esc(f.title)}${f.year ? ` <small>${f.year}</small>` : ""}</span></div>`).join("")}${slot.repeat(left)}</div>${!mine && !favs.length ? `<p class="note">${esc(p.username)} hasn't picked any yet.</p>` : ""}<div id="favFind"></div>`;
+  el.innerHTML = `<h3>Favourite films</h3><div class="favrow">${favs.map((f, i) => `<div class="fav"><button type="button" class="favp" data-fav="${f.id}" aria-label="About ${esc(f.title)}">${f.poster ? `<img src="${POSTER.replace("w185", "w342")}${esc(f.poster)}" data-o="${esc(f.orig || "")}" alt="">` : `<span class="favno">${esc(f.title)}</span>`}</button>${mine ? `<button type="button" class="favx" data-unfav="${f.id}" aria-label="Take ${esc(f.title)} off your favourites" title="Take off">${x}</button>` : ""}<i class="favn">${ordinal(i + 1)}</i><span class="favt">${esc(f.title)}${f.year ? ` <small>${f.year}</small>` : ""}</span></div>`).join("")}${slot.repeat(left)}</div>${!mine && !favs.length ? `<p class="note">${esc(p.username)} hasn't picked any yet.</p>` : ""}<div id="favFind"></div>`;
   el.onclick = async e => {
     const f = e.target.closest("[data-fav]"), off = e.target.closest("[data-unfav]");
-    if (f) openFilm(+f.dataset.fav, f.querySelector("img"));
+    if (f) openFilm(+f.dataset.fav, f.querySelector("img"), true);
     else if (off) { off.disabled = true; try { p.favs = await rpc("set_favourite", { p_film: +off.dataset.unfav, p_on: false }); sfx.close(); drawFavs(p); } catch (err) { toast(err.message); off.disabled = false; } }
     else if (e.target.closest("[data-addfav]")) { sfx.ticket(); findFav(p); }
   };
@@ -1403,6 +1403,28 @@ function findFav(p) {
   };
 }
 
+/* Changing a film's poster: on your own profile only, from posters saved with the film. Cards always keep the normal one. */
+let pfShown = null;
+const TMP = "https://image.tmdb.org/t/p/";
+async function posterPicker(id, box) {
+  let o; try { o = await rpc("poster_options", { p_film: id }); } catch (e) { return; }
+  const fdp = box.querySelector(".fdp"); if (!o || o.posters.length < 2 || !fdp || !fdp.querySelector(".flip")) return;
+  let now = o.pick || o.original; const b = document.createElement("button"); b.type = "button"; b.className = "btn ppbtn"; b.textContent = "Change poster"; b.setAttribute("aria-expanded", "false"); fdp.append(b);
+  const pane = document.createElement("div"); pane.className = "pposters hide"; box.querySelector(".fd").after(pane);
+  const draw = () => { pane.innerHTML = `<h3>Pick a poster</h3><p class="note">It shows in your favourites and films guessed.</p><div class="ppgrid">${o.posters.map((x, i) => `<button type="button" data-pp="${i}" aria-pressed="${x === now}" aria-label="${x === o.original ? "Original poster" : `Poster ${i + 1}`}"><img src="${TMP}w185${esc(x)}" alt="" loading="lazy">${x === o.original ? "<span>Original</span>" : ""}</button>`).join("")}</div>`; };
+  b.onclick = () => { const open = pane.classList.toggle("hide"); sfx.ticket(); b.setAttribute("aria-expanded", !open); b.textContent = open ? "Change poster" : "Done"; if (!open) { draw(); pane.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  pane.onclick = async e => {
+    const t = e.target.closest("[data-pp]"); if (!t) return; const want = o.posters[+t.dataset.pp]; if (want === now) return; const was = now;
+    const show = x => { now = x; pane.querySelectorAll("[data-pp]").forEach(k => k.setAttribute("aria-pressed", o.posters[+k.dataset.pp] === x)); box.querySelectorAll(".flip-front img").forEach(i => { i.src = `${TMP}w500${x}`; });
+      if (pfShown) (pfShown.favs || []).forEach(f => { if (f.id === id) f.poster = x; });
+      document.querySelectorAll(`#pfFavs [data-fav="${id}"] img`).forEach(i => { i.src = `${TMP}w342${x}`; }); document.querySelectorAll(`#posters [data-film="${id}"] img`).forEach(i => { i.src = `${TMP}w185${x}`; }); };
+    show(want); sfx.ticket();
+    try { await rpc("set_poster", { p_film: id, p_poster: want === o.original ? null : want }); } catch (err) { show(was); toast(isNetErr(err) ? "You lost connection. Your poster hasn't changed." : err.message); }
+  };
+}
+// If TMDB ever takes a picked poster down, the normal one comes back
+$("pfBox").addEventListener("error", e => { const i = e.target; if (i.tagName === "IMG" && i.dataset.o && !i.src.endsWith(i.dataset.o)) { const o = i.dataset.o; i.src = i.src.replace(/\/[^/]+$/, o); } }, true);
+
 /* Films guessed: a poster wall of every film the player has named, like a film diary. */
 const POSTER = "https://image.tmdb.org/t/p/w185";
 let filmsState = null;
@@ -1411,7 +1433,7 @@ const posterTile = f => {
   const meta = `${esc(f.title)}${f.year ? ` (${f.year})` : ""}`;
   const times = f.times > 1 ? `Guessed ${f.times} times` : "Guessed once";
   const art = f.poster
-    ? `<img src="${POSTER}${esc(f.poster)}" alt="${meta}" loading="lazy" decoding="async">`
+    ? `<img src="${POSTER}${esc(f.poster)}" data-o="${esc(f.orig || "")}" alt="${meta}" loading="lazy" decoding="async">`
     : `<span class="noposter">${esc(f.title)}</span>`;
   return `<figure class="poster" tabindex="0" data-film="${f.id}" title="${meta} · ${times}">${art}<figcaption><b>${esc(f.title)}</b>${f.year ? `<span>${f.year}</span>` : ""}<span>${times}</span></figcaption></figure>`;
 };
@@ -1450,10 +1472,11 @@ function filmFacts(f) {
   return out.concat(late.slice(0, 1));
 }
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
-async function openFilm(id, img) {
-  if (!id) return;
+// own: opened from a profile, so it keeps the poster that player picked
+async function openFilm(id, img, own) {
+  if (!id) return; const picked = own && img && !img.naturalWidth ? null : own && img ? img.src.match(/\/t\/p\/w\d+(\/.+)$/)?.[1] : null;
   const box = $("filmBox");
-  box.innerHTML = `<div class="xwrap"><button class="xbtn" data-fclose aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div class="fd"><div class="fdp">${img ? `<img src="${img.src.replace("/w185/", "/w500/")}" alt="">` : ""}</div><div class="fdt"><p class="note">Loading…</p></div></div>`;
+  box.innerHTML = `<div class="xwrap"><button class="xbtn" data-fclose aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div><div class="fd"><div class="fdp">${img ? `<img src="${img.src.replace(/\/w(185|342)\//, "/w500/")}" alt="">` : ""}</div><div class="fdt"><p class="note">Loading…</p></div></div>`;
   $("filmOv").classList.remove("hide");
   let f;
   try { f = await rpc("film_details", { p_id: id }); } catch (e) { box.querySelector(".fdt").innerHTML = `<p class="note">${esc(e.message)}</p>`; return; }
@@ -1462,9 +1485,10 @@ async function openFilm(id, img) {
   const stars = f.rating != null ? `<span class="fdr" title="Average rating on TMDB"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.3l-5.9 3.2 1.3-6.5L2.5 9.4l6.6-.8z"/></svg>${Number(f.rating).toFixed(1)}<small>/10</small></span>` : "";
   const cert = f.cert ? `<span class="fdc" title="Age rating">${esc(f.cert)}</span>` : "";
   // the poster is a card: tap it to flip it over and read a fact about the film
-  const front = f.poster ? `<img src="https://image.tmdb.org/t/p/w500${esc(f.poster)}" alt="Poster for ${esc(f.title)}">` : `<span class="noposter">${esc(f.title)}</span>`;
+  const front = f.poster ? `<img src="https://image.tmdb.org/t/p/w500${esc(picked || f.poster)}" alt="Poster for ${esc(f.title)}">` : `<span class="noposter">${esc(f.title)}</span>`;
   box.querySelector(".fdp").innerHTML = `<button class="flip" type="button" aria-pressed="false" aria-label="Flip the poster for a fact about ${esc(f.title)}"><span class="flip-in"><span class="flip-front">${front}</span><span class="flip-back"><span class="fb-k">Did you know?</span><span class="fb-t"></span><span class="fb-n"></span><span class="fb-s">Tap to flip back</span></span></span></button><p class="flip-hint">Tap the poster to flip it</p>`;
   const card = box.querySelector(".flip");
+  if (own && pfShown && pfShown.is_me) posterPicker(id, box);
   if (f.by) box.insertAdjacentHTML("beforeend", `<div class="fdisc">${discTag(f.by)}</div>`);
   card._facts = filmFacts(f); card._i = -1;
   box.querySelector(".fdt").innerHTML = `<h2>${esc(f.title)}</h2>${bits ? `<p class="fdm">${esc(bits)}</p>` : ""}${f.director ? `<p class="fdd">Directed by <b>${esc(f.director)}</b></p>` : ""}<p class="fdpop">${f.guessed ? `Guessed <b>${f.guessed.toLocaleString()}</b> time${f.guessed === 1 ? "" : "s"} on Fidelio${f.guessed_players > 1 ? ` by ${f.guessed_players.toLocaleString()} players` : ""}` : "Nobody's guessed this one yet"}</p>${stars || cert ? `<div class="fdb">${cert}${stars}</div>` : ""}<p class="fdo">${f.overview ? esc(f.overview) : "No summary available yet."}</p><p class="fds">Details from TMDB</p>`;
@@ -1484,7 +1508,7 @@ $("filmOv").addEventListener("click", e => {
   }
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("filmOv").classList.contains("hide")) { e.stopImmediatePropagation(); $("filmOv").classList.add("hide"); } }, true);
-$("pfBox").addEventListener("keydown", e => { const tile = e.target.closest && e.target.closest(".poster"); if (tile && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openFilm(+tile.dataset.film, tile.querySelector("img")); } });
+$("pfBox").addEventListener("keydown", e => { const tile = e.target.closest && e.target.closest(".poster"); if (tile && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openFilm(+tile.dataset.film, tile.querySelector("img"), true); } });
 async function loadFilms(reset) {
   const st = filmsState; if (!st) return;
   if (reset) { st.offset = 0; $("posters").innerHTML = `<p class="note" style="grid-column:1/-1">Loading films…</p>`; }
@@ -1519,7 +1543,7 @@ $("pfBox").addEventListener("click", async e => {
   const dp = t.closest("[data-dfilm]");
   if (dp) { openFilm(+dp.dataset.dfilm, dp.querySelector("img")); return; }
   const tile = t.closest(".poster");
-  if (tile) { openFilm(+tile.dataset.film, tile.querySelector("img")); return; }
+  if (tile) { openFilm(+tile.dataset.film, tile.querySelector("img"), true); return; }
   if (t.closest("[data-close]")) { sfx.close(); closeAll(); return; }
   try {
     if (t.closest("[data-vs]")) { openFriendsPlay({ tab: "host", invite: n }); return; }
