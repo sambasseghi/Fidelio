@@ -100,17 +100,21 @@ begin
   if t.key is null then return '{}'; end if;
   if t.ids is null or t.fresh < now() - interval '7 days' then
     if p_key = 'christmas' then
-      select array_agg(id) into t.ids from films where votes >= 300 and (title ~* '\m(christmas|xmas|santa|grinch|scrooge|nutcracker|polar express|home alone|krampus|klaus|snowman|gremlins)\M' or title in ('Elf', 'Jingle All the Way', 'Love Actually', 'Die Hard', 'It''s a Wonderful Life', 'Miracle on 34th Street') or overview ~* '\m(christmas|santa claus)\M');
+      select array_agg(id) into t.ids from films where votes >= 300 and (title ~* '\m(christmas|xmas|santa|grinch|scrooge|nutcracker|polar express|krampus|klaus|gremlins)\M' or title ~* '^home (sweet home )?alone' or title in ('Elf', 'Jingle All the Way', 'Love Actually', 'Die Hard', 'It''s a Wonderful Life', 'Miracle on 34th Street') or overview ~* '\m(christmas|santa claus)\M')
+        -- set at Christmas for a scene, or a character with that name, but not really Christmas films
+        and title !~ '^(The Expendables|The Impossible|Scent of a Woman|Batman: The Long Halloween|ATM$|Taxi 3|Human Capital|Battle Royale|Teen Titans Go|Cyrano, My Love|Elvis & Nixon|Hardware|Silver Skates|The Tunnel|The Tower|Falling in Love|The Sure Thing|A Good Doctor|Less Than Zero|Dearest Relatives|8 Women|Inside$|The Disappearance of Haruhi|Guarding Stars)' and not (title = 'The Snowman' and year = 2017);
     else select array_agg(f.id) into t.ids from films f where f.id = any (public.fid_cat_ids(t.cat)) and f.votes >= 1000; end if;
     update pack_themes set ids = t.ids, fresh = now() where key = p_key;
   end if;
   return t.ids;
 end $$;
+-- Best Picture winners and black and white films are nearly all Gold, so those two cost more and only have Gold and Legend. Mythics are only promised where the theme has one.
 create or replace function public.fid_theme() returns json
 language sql stable security definer set search_path = public as $$
-  select json_build_object('id', 'theme', 'key', t.key, 'name', t.name, 'blurb', t.blurb, 'price', 75, 'until', extract(epoch from (o.until::timestamp at time zone 'Europe/London') - now())::int,
-    'odds', json_build_object('mythic', 0.015, 'legend', 5, 'gold', 27, 'silver', 48, 'bronze', 20, 'shiny', 4, 'pool', t.key))
-  from public.fid_theme_on(public.fid_today()) o join pack_themes t on t.key = o.key
+  select json_build_object('id', 'theme', 'key', t.key, 'name', t.name, 'blurb', t.blurb, 'price', case when rich then 200 else 75 end, 'until', extract(epoch from (o.until::timestamp at time zone 'Europe/London') - now())::int,
+    'odds', json_build_object('mythic', case when t.key in ('scifi', 'comedy', 'nineties', 'mystery') then 0.015 else 0 end, 'legend', case when rich then 10 else 5 end, 'gold', case when rich then 90 else 27 end,
+      'silver', case when rich then 0 else 48 end, 'bronze', case when rich then 0 else 20 end, 'shiny', case when rich then 5 else 4 end, 'pool', t.key))
+  from public.fid_theme_on(public.fid_today()) o join pack_themes t on t.key = o.key cross join lateral (select t.key in ('oscars', 'noir') rich) z
 $$;
 create or replace function public.fid_packs() returns json language sql immutable as $$
   select json_build_array(
