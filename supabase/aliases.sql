@@ -20,4 +20,9 @@ update film_names set prio = 0, source = 'admin' where film_id = 495764 and key 
 update film_names set prio = 1, source = 'admin' where (film_id, name) in (
   (531219, 'The Witches'), (6114, 'Dracula'), (555604, 'Pinocchio'), (882569, 'The Covenant'),
   (1304313, 'The Mummy'), (4543, 'The Meaning of Life'), (11153, 'Vacation'));
+-- "Movie" films that count without the word. Priority 1 puts the best known film with that name first.
+insert into film_names (film_id, name, prio, source) values
+  (35, 'The Simpsons', 1, 'admin'), (324849, 'Lego Batman', 1, 'admin'), (274862, 'Lego Ninjago', 1, 'admin'),
+  (748783, 'Garfield', 1, 'admin') -- comes after the 2004 Garfield
+on conflict do nothing;
 select public.refresh_film_index();
