@@ -4,7 +4,7 @@ import { makePackSound } from "./packsound.js";
 
 export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audio, tone, noise, openFilm, openProfile, configured, isNetErr, getMe, duck }) {
   let packs = null, packSeq = 0, tab = "packs", tier = null, query = "", by = "type", kind = "red", shown = 0, art3d = null, idle = null;
-  const dup = { on: false }, mk = { view: "browse", q: "", tier: "", sort: "new", film: null, filmName: "" };
+  const dup = { on: false }, pickd = { on: false, m: new Map() }, mk = { view: "browse", q: "", tier: "", sort: "new", film: null, filmName: "" };
   const TIERS = [["mythic", "Mythic"], ["legend", "Legend"], ["gold", "Gold"], ["silver", "Silver"], ["bronze", "Bronze"]], TIER_NAME = Object.fromEntries(TIERS);
   const coinIco = `<svg class="coin" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#e9b949" stroke="#8a5d17" stroke-width="1.5"/><circle cx="12" cy="12" r="7" fill="none" stroke="#a87423" stroke-width="1.2"/><path d="M10 8.5v7l5.5-3.5z" fill="#7a4e12"/></svg>`;
   const num = n => Number(n).toLocaleString();
@@ -91,7 +91,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (tab === "packs") {
       box.innerHTML = `${head()}<div class="pstage"><canvas id="packCv" aria-hidden="true"></canvas></div><div class="psay" aria-live="polite"><b id="packName">${KINDS[kind][0]}</b><span id="packSays">${KINDS[kind][1]}</span></div>${pickHtml()}<div class="pacts" id="packActs">${packBtns(false)}</div>
         <p class="note pearn">You earn 1 coin for every film you name in a normal round or the daily challenge. Games with friends don't earn coins.</p>
-        <details class="podds"><summary>What are my chances?</summary><p>Every pack has one film, from every film in the game. The higher it's rated and the better known it is, the rarer the card. Films hardly anyone has rated are always Bronze. The four Mythics are hand picked and almost impossible to find. Keep your doubles, or sell and trade them on the market.</p>
+        <details class="podds"><summary>What are my chances?</summary><p>Every pack has one film, from every film in the game. The higher it's rated and the better known it is, the rarer the card. Films hardly anyone has rated are always Bronze. The four Mythics are hand picked and almost impossible to find. Extra copies go in your duplicates, to sell or trade.</p>
           <ul id="packOdds">${oddsHtml()}</ul></details>`;
       startIdle(); paintThumbs();
     } else if (tab === "cards") renderCards(); else if (tab === "offers") renderOffers(); else if (mk.view === "mine") renderMine(); else renderMarket();
@@ -104,16 +104,35 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     const own = packs.owned, tot = packs.totals || {}, sum = o => Object.values(o).reduce((a, b) => a + b, 0), have = sum(own);
     $("packBox").innerHTML = `${head()}<h3 class="dayh">Your collection <small>${num(have)} of ${num(sum(tot))}</small></h3>
       ${have ? `<div class="ptabs" role="group" aria-label="Show cards">${[[null, "All"], ...TIERS].map(([k, n]) => `<button type="button" data-tier="${k || ""}" aria-pressed="${tier === k}" class="${k ? `t-${k}` : ""}">${n} <small>${k ? `${own[k] || 0}/${num(tot[k] || 0)}` : have}</small></button>`).join("")}</div>
-      <div class="ptabs msub" role="group" aria-label="Collection or duplicates"><button type="button" data-dups="" aria-pressed="${!dup.on}">Collection</button><button type="button" data-dups="1" aria-pressed="${dup.on}">Duplicates <small>${num(packs.dups)}</small></button></div>
+      <div class="ptabs msub" role="group" aria-label="Collection or duplicates"><button type="button" data-dups="" aria-pressed="${!dup.on}">Collection</button><button type="button" data-dups="1" aria-pressed="${dup.on}">Duplicates <small>${num(packs.dups)}</small></button>${dup.on && !packs.dups ? "" : `<button type="button" class="pselb" id="pickOn" aria-pressed="${pickd.on}">${pickd.on ? "Cancel" : "Select"}</button>`}</div>
       ${dup.on ? `<p class="note pdup">Extra copies wait here. Sell, trade or quick sell them, or swap one into your collection.</p>${packs.bulk.n ? `<button type="button" class="btn pbulk" id="dupAll">Quick sell ${packs.bulk.n === 1 ? "1 duplicate" : `all ${num(packs.bulk.n)}`} for ${coinIco}${num(packs.bulk.coins)}</button>${packs.dups > packs.bulk.n ? `<p class="note pdup">Legends and Mythics aren't included. Sell those one at a time.</p>` : ""}` : ""}` : `<div class="mrow msel"><select id="packBy" aria-label="Sort by">${[["type", "Sort by card type"], ["franchise", "Sort by franchise"], ["director", "Sort by director"]].map(([k, n]) => `<option value="${k}" ${k === by ? "selected" : ""}>${n}</option>`).join("")}</select></div>`}
       ${have > 12 ? search("packQ", query, "Search your cards") : ""}<div class="pgrid" id="packGrid"></div><button class="btn dmore hide" id="packMore">Show more</button>
-      <label class="chk pshow1"><input type="checkbox" id="packHide" ${packs.hidden ? "" : "checked"}> <span>Let other players see my collection<br><small>They can look at your cards on your profile and make you offers.</small></span></label>` : `<p class="note">Nothing here yet. Open your first pack to start it, or buy a card from the market.</p>`}`;
+      <label class="chk pshow1"><input type="checkbox" id="packHide" ${packs.hidden ? "" : "checked"}> <span>Let other players see my collection<br><small>They can look at your cards on your profile and make you offers.</small></span></label>${pickd.on ? `<div class="mfoot pickfoot"><p id="pickTxt" aria-live="polite"></p><div class="mrow"><button type="button" class="btn" id="pickAll">Select all</button><button type="button" class="btn primary" id="pickSell"></button></div></div>` : ""}` : `<p class="note">Nothing here yet. Open your first pack to start it, or buy a card from the market.</p>`}`;
     const q = $("packQ"); if (q) q.oninput = () => later(() => { query = q.value.trim(); loadCards(0); });
     if ($("packBy")) $("packBy").onchange = e => { snd.tab(); by = e.target.value; loadCards(0); };
     if ($("packHide")) $("packHide").onchange = async e => { const h = !e.target.checked; try { await rpc("hide_my_cards", { p_hide: h }); packs.hidden = h; snd.tab(); toast(h ? "Your collection is private now." : "Other players can see your collection."); } catch (x) { e.target.checked = h; toast(x.message); } };
     if ($("dupAll")) { const v = packs.bulk; twice($("dupAll"), `Tap again to sell ${v.n === 1 ? "it" : `all ${num(v.n)}`} for ${coinIco}${num(v.coins)}`, async () => { const r = await rpc("quick_sell_all", { p_expect: v.coins }); snd.buy(); toast(`Sold for ${nCoins(r.got)}.`); await loadPacks(); render(); }); }
+    if ($("pickOn")) $("pickOn").onclick = () => { snd.tab(); pickd.on = !pickd.on; pickd.m.clear(); const y = $("packBox").scrollTop; render(); $("packBox").scrollTop = y; };
+    if (pickd.on) { $("pickAll").onclick = pickShown; drawPicks(); }
     if (have) loadCards(0);
   }
+  // Picking several cards to quick sell. In the collection each one is a single card, in the duplicates it's every spare copy.
+  const PMAX = 500, spareOf = c => dup.on ? (c.owners ? c.owners.length : c.copies) - 1 : 1;
+  const pickSum = () => [...pickd.m.values()].reduce((a, x) => ({ n: a.n + x.n, v: a.v + x.n * packs.values[x.c.tier] }), { n: 0, v: 0 });
+  function drawPicks() {
+    if (!pickd.on || !$("pickSell")) return; const t = pickSum(), b = $("pickSell").cloneNode(); $("pickSell").replaceWith(b); // a fresh button, so a half finished "tap again" is forgotten
+    $("packGrid").classList.add("picking"); $("packGrid").querySelectorAll("[data-card]").forEach(e => { const on = pickd.m.has(+e.dataset.card); e.classList.toggle("on", on); e.setAttribute("aria-pressed", on); });
+    const by = TIERS.map(([k, n]) => [[...pickd.m.values()].filter(x => x.c.tier === k).reduce((a, x) => a + x.n, 0), n]).filter(x => x[0]).map(([c, n]) => `${num(c)} ${n}`).join(", ");
+    $("pickTxt").innerHTML = t.n ? `<b>${num(t.n)} card${t.n === 1 ? "" : "s"}</b> <small>${by}</small>` : `Tap the cards you want to quick sell.<small>${TIERS.map(([k, n]) => `<span>${n} ${coinIco}${num(packs.values[k])}</span>`).join("")}</small>`;
+    const say = `Sell for ${coinIco}${num(t.v)}`; b.innerHTML = t.n ? say : "Quick sell"; b.disabled = !t.n;
+    twice(b, `Tap again to sell ${num(t.n)}`, async () => {
+      const films = [], owners = []; pickd.m.forEach(x => { (dup.on ? x.c.owners.slice(1) : [0]).forEach(o => { films.push(x.c.id); owners.push(o); }); });
+      const r = await rpc("quick_sell_cards", { p_films: films, p_owners: owners, p_kept: !dup.on }); snd.buy(); toast(`Sold ${num(r.n)} card${r.n === 1 ? "" : "s"} for ${nCoins(r.got)}.`); pickd.on = false; pickd.m.clear(); await loadPacks(); render(); $("packBox").scrollTop = 0;
+    });
+  }
+  function togglePick(c) { if (pickd.m.has(c.id)) { pickd.m.delete(c.id); snd.remove(); } else { const n = spareOf(c); if (pickSum().n + n > PMAX) { toast(`You can sell up to ${PMAX} cards at once.`); return; } pickd.m.set(c.id, { c, n }); snd.add(Math.min(9, pickd.m.size - 1)); } drawPicks(); }
+  // Everything on screen apart from Legends and Mythics, which have to be picked by hand
+  function pickShown() { let left = PMAX - pickSum().n, rare = 0; $("packGrid").querySelectorAll("[data-card]").forEach(e => { const c = cards.get(+e.dataset.card); if (!e.offsetParent || !c || pickd.m.has(c.id)) return; if (c.tier === "legend" || c.tier === "mythic") { rare++; return; } const n = spareOf(c); if (n > left) return; left -= n; pickd.m.set(c.id, { c, n }); }); snd.add(3); if (rare) toast("Legends and Mythics are left out. Tap them yourself if you're sure."); drawPicks(); }
   // Cards under a heading for each franchise or director, with how many of theirs you've got
   const FEW = 6;
   async function loadGroups(from) {
@@ -126,7 +145,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
       const full = g.name && g.have === g.total && g.total > 1;
       return `<section class="cgroup${full ? " full" : ""}"><h4>${g.name ? esc(g.name) : b === "franchise" ? "Not in a franchise" : "Other"} <small>${g.name ? (full ? `All ${g.total}` : `${g.have} of ${num(g.total)}`) : num(g.have)}</small></h4>${g.name ? `<i class="cbar"><i style="width:${g.have / g.total * 100}%"></i></i>` : ""}
         <div class="pgrid">${g.cards.map((c, i) => cardHtml({ ...c, copies: 0 }).replace('class="fcard', `class="${i >= FEW && g.cards.length > FEW ? "extra " : ""}fcard`)).join("")}</div>${g.cards.length > FEW ? `<button type="button" class="link" data-all>Show all ${num(g.cards.length)}</button>` : ""}</section>`;
-    }).join(""));
+    }).join("")); drawPicks();
     if (!from && !list.length) grid.innerHTML = `<p class="note">${qq ? "No cards match that." : `No ${TIER_NAME[t] || ""} cards yet.`}</p>`;
     const more = $("packMore"); more.classList.toggle("hide", list.length < 20); more.onclick = () => loadGroups(from + 20);
   }
@@ -137,7 +156,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (t !== tier || qq !== query || dd !== dup.on || (by !== "type" && !dd) || grid !== $("packGrid")) return;
     if (!from) { grid.innerHTML = ""; grid.classList.remove("groups"); }
     list.forEach(c => cards.set(c.id, c));
-    grid.insertAdjacentHTML("beforeend", list.map(c => cardHtml({ ...c, copies: dd && c.copies > 2 ? c.copies - 1 : 0 })).join(""));
+    grid.insertAdjacentHTML("beforeend", list.map(c => cardHtml({ ...c, copies: dd && c.copies > 2 ? c.copies - 1 : 0 })).join("")); drawPicks();
     if (!from && !list.length) grid.innerHTML = `<p class="note">${dd && !qq ? "No duplicates here." : qq ? "No cards match that." : `No ${TIER_NAME[t] || ""} cards yet.`}</p>`;
     const more = $("packMore"); more.classList.toggle("hide", list.length < 60); more.onclick = () => loadCards(from + 60);
   }
@@ -175,12 +194,11 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     flips(c);
     const drawCopies = () => {
       const el = $("mkCopies"); if (!el || !owners) return; setOwn(owners[pick]);
-      if (owners.length < 2) { el.innerHTML = ""; return; }
       const seen = new Map(); owners.slice(1).forEach((o, i) => { if (!seen.has(o)) seen.set(o, { i: i + 1, n: 0 }); seen.get(o).n++; });
-      el.innerHTML = `<div class="mcopies" role="group" aria-label="Which copy"><button type="button" data-copy="0" aria-pressed="${!pick}"><b class="${ownCls(owners[0])}">${ownTxt(owners[0])}</b><small>In your collection</small></button>${[...seen].sort((a, b) => a[0] - b[0]).map(([o, x]) => `<button type="button" data-copy="${x.i}" aria-pressed="${owners[pick] === o && pick > 0}"><b class="${ownCls(o)}">${ownTxt(o)}</b><small>Duplicate${x.n > 1 ? ` ×${x.n}` : ""}</small></button>`).join("")}</div>
-        ${pick ? `<div class="pacts mact3"><button type="button" class="btn" id="dupSell">Quick sell for ${coinIco}${num(quick)}</button>${owners[pick] !== owners[0] ? `<button type="button" class="btn" id="dupKeep">Swap into my collection</button>` : ""}</div>` : ""}`;
+      el.innerHTML = `${owners.length < 2 ? "" : `<div class="mcopies" role="group" aria-label="Which copy"><button type="button" data-copy="0" aria-pressed="${!pick}"><b class="${ownCls(owners[0])}">${ownTxt(owners[0])}</b><small>In your collection</small></button>${[...seen].sort((a, b) => a[0] - b[0]).map(([o, x]) => `<button type="button" data-copy="${x.i}" aria-pressed="${owners[pick] === o && pick > 0}"><b class="${ownCls(o)}">${ownTxt(o)}</b><small>Duplicate${x.n > 1 ? ` ×${x.n}` : ""}</small></button>`).join("")}</div>`}
+        <div class="pacts mact3"><button type="button" class="btn" id="dupSell">Quick sell for ${coinIco}${num(quick)}</button>${pick && owners[pick] !== owners[0] ? `<button type="button" class="btn" id="dupKeep">Swap into my collection</button>` : ""}</div>`;
       el.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => { pick = +b.dataset.copy; snd.tab(); drawCopies(); });
-      if ($("dupSell")) twice($("dupSell"), `Tap again to sell for ${coinIco}${num(quick)}`, async () => { const r = await rpc("quick_sell", { p_films: [c.id], p_owners: [owners[pick]] }); snd.buy(); toast(`Sold for ${nCoins(r.got)}.`); owners.splice(pick, 1); pick = owners.length > 1 ? 1 : 0; await loadPacks(); if ($("mkInfo")) { info(); drawCopies(); } });
+      if ($("dupSell")) twice($("dupSell"), `Tap again to sell for ${coinIco}${num(quick)}`, async () => { const r = await rpc("quick_sell_cards", { p_films: [c.id], p_owners: [owners[pick]], p_kept: !pick }); snd.buy(); toast(`Sold for ${nCoins(r.got)}.`); owners.splice(pick, 1); if (!pick) owners.sort((a, b) => a - b); pick = owners.length > 1 ? 1 : 0; await loadPacks(); if (!$("mkInfo")) return; if (owners.length) { info(); drawCopies(); } else { tab = "cards"; render(); box.scrollTop = 0; } });
       if ($("dupKeep")) $("dupKeep").onclick = async () => { const o = owners[pick]; try { await rpc("card_keep", { p_film: c.id, p_owner: o }); owners.splice(pick, 1); owners.unshift(o); pick = 0; snd.lift(); toast(`Your ${ownTxt(o)} copy is in your collection now.`); drawCopies(); } catch (e) { toast(e.message); } };
     };
     const list = async price => {
@@ -545,8 +563,8 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
 
   // All ten cards, best first. They turn over one by one, saving the best till last
   // Selling duplicates straight from the opening
-  function quickBtn(b, films, owners, sure) {
-    if (b) twice(b, sure, async () => { const x = await rpc("quick_sell", { p_films: films, p_owners: owners }); snd.buy(); toast(`Sold for ${nCoins(x.got)}.`); b.remove(); gotCoins(x.coins); await loadPacks(); const e = document.querySelector("#shRes .pcoins b"); if (e) e.textContent = num(packs.coins); });
+  function quickBtn(b, films, owners, sure, kept = false) {
+    if (b) twice(b, sure, async () => { const x = await rpc("quick_sell_cards", { p_films: films, p_owners: owners, p_kept: kept }); snd.buy(); toast(`Sold for ${nCoins(x.got)}.`); b.remove(); if (kept) { const s = document.querySelector("#shRes [data-sell]"); if (s) s.remove(); } gotCoins(x.coins); await loadPacks(); const e = document.querySelector("#shRes .pcoins b"); if (e) e.textContent = num(packs.coins); });
   }
   function tenResult(run, r, back) {
     const el = $("packShow"), g = window.gsap, res = $("shRes"), list = r.all, fresh = list.filter(x => !x.dup).length, anim = g && !calm() && back;
@@ -582,8 +600,8 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     if (run.skip && (c.tier === "legend" || c.tier === "mythic")) confetti();
     const res = $("shRes"); shown = Date.now(); res.classList.remove("hide");
     res.innerHTML = `<div aria-live="polite"><p class="ptier t-${c.tier}">${TIER_NAME[c.tier]}</p><h2>${esc(c.title)}</h2><p class="note">${r.dup ? `You already have this one, so it's in your duplicates.` : "New card. It's in your collection."}</p></div>
-      <div class="pacts">${packBtns(true)}${r.dup ? `<button class="btn" id="resQuick">Quick sell for ${coinIco}${num(r.quick)}</button>` : ""}<div class="mrow"><button class="btn" data-sell>Sell or trade</button><button class="btn" data-home>Collection</button></div></div><p class="pcoins low">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>`;
-    quickBtn($("resQuick"), [c.id], [1], `Tap again to sell for ${coinIco}${num(r.quick)}`);
+      <div class="pacts">${packBtns(true)}<button class="btn" id="resQuick">Quick sell for ${coinIco}${num(r.quick)}</button><div class="mrow"><button class="btn" data-sell>Sell or trade</button><button class="btn" data-home>Collection</button></div></div><p class="pcoins low">${coinIco}<b>${num(packs.coins)}</b> coin${packs.coins === 1 ? "" : "s"}</p>`;
+    quickBtn($("resQuick"), [c.id], [1], `Tap again to sell for ${coinIco}${num(r.quick)}`, !r.dup);
     res.onclick = e => {
       if (Date.now() - shown < 450) return; // a late tap to skip mustn't press what's just appeared
       const o = e.target.closest("[data-open]"); if (o) { o.disabled = true; openPack(o.dataset.open); return; }
@@ -599,7 +617,7 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
   async function openPacks() {
     if (!navigator.onLine) { toast("Film packs need the internet."); return; }
     tab = "packs"; tier = null; query = ""; mk.view = "browse"; mk.film = null;
-    if (getMe()) { await loadPacks(); if (!packs) { toast("Couldn't load your packs. Try again in a moment."); return; } if (packs.offers) tab = "offers"; else if (packs.news) { tab = "market"; mk.view = "mine"; } dup.on = false; }
+    if (getMe()) { await loadPacks(); if (!packs) { toast("Couldn't load your packs. Try again in a moment."); return; } if (packs.offers) tab = "offers"; else if (packs.news) { tab = "market"; mk.view = "mine"; } dup.on = false; pickd.on = false; pickd.m.clear(); }
     closeAll(); $("packOv").classList.remove("hide"); render(); $("packBox").scrollTop = 0; snd.warm();
   }
   $("packsBtn").onclick = () => { sfx.join(); openPacks(); };
@@ -610,11 +628,11 @@ export function initPacks({ $, esc, rpc, S, sfx, toast, closeAll, confetti, audi
     else if (m = on("open")) { m.disabled = true; openPack(m.dataset.open); }
     else if (t.closest(".pstage") && $("packCv")) { const b = box.querySelector("[data-open]:not(:disabled)"); if (b) b.click(); }
     else if (m = on("kind")) choose(m.dataset.kind);
-    else if (m = on("tab")) { snd.tab(); tab = m.dataset.tab; if (tab === "market") mk.view = packs.news > packs.offers ? "mine" : "browse"; dup.on = false; render(); box.scrollTop = 0; }
+    else if (m = on("tab")) { snd.tab(); tab = m.dataset.tab; if (tab === "market") mk.view = packs.news > packs.offers ? "mine" : "browse"; dup.on = false; pickd.on = false; pickd.m.clear(); render(); box.scrollTop = 0; }
     else if (m = on("mview")) { snd.tab(); tab = "market"; mk.view = m.dataset.mview; render(); }
     else if (m = on("tier")) { snd.tab(); tier = m.dataset.tier || null; m.parentNode.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === m)); loadCards(0); }
-    else if (m = on("dups")) { snd.tab(); dup.on = !!m.dataset.dups; render(); }
-    else if (m = on("card")) { snd.lift(); const c = cards.get(+m.dataset.card); if (c) ownCard(c); }
+    else if (m = on("dups")) { snd.tab(); dup.on = !!m.dataset.dups; pickd.on = false; pickd.m.clear(); render(); }
+    else if (m = on("card")) { snd.lift(); const c = cards.get(+m.dataset.card); if (c && pickd.on) togglePick(c); else if (c) ownCard(c); }
     else if (m = on("listing")) { snd.lift(); const l = listings.get(+m.dataset.listing); if (l) listing(l); }
     else if (m = on("back")) { snd.put(); tab = m.dataset.back; render(); }
     else if (m = on("find")) { snd.tab(); tab = "market"; mk.view = "browse"; mk.film = +m.dataset.find; mk.filmName = m.dataset.name; render(); box.scrollTop = 0; }

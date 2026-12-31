@@ -456,3 +456,30 @@ grant execute on function public.card_keep(bigint, int), public.quick_sell(bigin
   public.market_offer(bigint, bigint[], int, bigint[], int[], int[]), public.hide_my_cards(boolean), public.offer_send(text, bigint[], int[], bigint[], int[], int, int, text, bigint), public.offer_answer(bigint, boolean),
   public.offer_withdraw(bigint), public.offers_mine(), public.block_player(text, boolean), public.player_cards(text, text, text, int, int) to authenticated;
 grant execute on function public.player_cards(text, text, text, int, int) to anon;
+
+-- Sells any cards straight away for a few coins, up to 500 at once. p_kept: the copy in the collection of each film,
+-- otherwise the duplicates with those owner numbers.
+create or replace function public.quick_sell_cards(p_films bigint[], p_owners int[], p_kept boolean default false) returns json
+language plpgsql security definer set search_path = public as $$
+declare u uuid := public.fid_uid(); total int := 0; o int; n int := coalesce(cardinality(p_films), 0); f record;
+begin
+  if n not between 1 and 500 then raise exception 'Pick between 1 and 500 cards to sell.'; end if;
+  if p_kept and (select count(distinct x) from unnest(p_films) x) <> n then raise exception 'Something went wrong there. Try again.'; end if;
+  for f in select x.film, x.owner, public.fid_quick(public.fid_card_json(x.film)->>'tier') v from unnest(p_films, p_owners) x(film, owner) order by x.film loop
+    if p_kept then select owners[1] into o from film_cards where user_id = u and film_id = f.film for update; else o := f.owner; end if;
+    if o is null then raise exception 'You don''t have one of those cards any more. Have another look.'; end if;
+    perform public.fid_take_card(u, f.film, o, not p_kept);
+    total := total + f.v;
+  end loop;
+  perform public.fid_add_coins(u, total, 'quick sell');
+  return json_build_object('got', total, 'n', n, 'coins', (select coins from wallets where user_id = u));
+end $$;
+revoke execute on function public.quick_sell_cards(bigint[], int[], boolean) from public, anon;
+grant execute on function public.quick_sell_cards(bigint[], int[], boolean) to authenticated;
+do $$ declare d text := pg_get_functiondef('public.packs_info()'::regprocedure);
+begin
+  if d !~ '''values''' then
+    execute replace(d, '''hidden'', (select', '''values'', json_build_object(''mythic'', public.fid_quick(''mythic''), ''legend'', public.fid_quick(''legend''), ''gold'', public.fid_quick(''gold''), ''silver'', public.fid_quick(''silver''), ''bronze'', public.fid_quick(''bronze'')),
+    ''hidden'', (select');
+  end if;
+end $$;
